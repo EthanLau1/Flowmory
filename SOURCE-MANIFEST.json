@@ -1,0 +1,1263 @@
+{
+  "project": "Flowmory",
+  "repository": "https://github.com/EthanLau1/Flowmory",
+  "verified_on": "2026-10-16",
+  "files": [
+    {
+      "path": ".github/workflows/ci.yml",
+      "sha256": "4574e62611ca7f311083630d6bcc7e2b26c52a23277ad4a5880f25f708984c40"
+    },
+    {
+      "path": ".gitignore",
+      "sha256": "f8a5ca8965df0a116fb7ff21d49a2038367368553e6b7367dc645871eeab36fc"
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "1886b67957049b6760f58593cc0a98f2087938515e8ebc3673233eb3ecfd86d9"
+    },
+    {
+      "path": "LICENSE",
+      "sha256": "0b27d4ff296eb27beebcd7d22266f275a7eb175a07a416c32ff5cdf2b86e15b2"
+    },
+    {
+      "path": "README.md",
+      "sha256": "66fdaffe6ce957570f84ae902f72246b790acbb8d27d30c3645612fed06deeb0"
+    },
+    {
+      "path": "adapters/__init__.py",
+      "sha256": "00713d7fb2c0f1dde584da8bbc88fe2abaf9dc52f7df9412bbeceff293565acd"
+    },
+    {
+      "path": "adapters/hooks/__init__.py",
+      "sha256": "25f7196cba219084fc2c47c54efc8a3ad9ac2b38cd988727ddd703b7002f15c4"
+    },
+    {
+      "path": "adapters/hooks/_common.py",
+      "sha256": "bf8f9a29080654226963b3aa7cc6b1bfab0ebc45a28aa067a1c4b26f3e49cd6a"
+    },
+    {
+      "path": "adapters/hooks/antigravity_native.py",
+      "sha256": "028f3dd6ce733d1908c42fdda0b8639eb9e903b491f90d143bdc653063d401df"
+    },
+    {
+      "path": "adapters/hooks/antigravity_sessions.py",
+      "sha256": "8ceca37b2fdbfcd75d7175e64dd54bb6b78769b59a0d1d2e3124e736a5e322c6"
+    },
+    {
+      "path": "adapters/hooks/antigravity_watch.py",
+      "sha256": "465a1be934a73016876dfdf953d86d7a03b6b793266ad80a1f3e28223fab9cf6"
+    },
+    {
+      "path": "adapters/hooks/claude_code_session_start.py",
+      "sha256": "88c9b79cc5c96918727646c098e99521393b66999d0e3ac90fe8b64d2fd5b678"
+    },
+    {
+      "path": "adapters/hooks/claude_code_stop.py",
+      "sha256": "f0471e3136038d003aff1d44dc76a4ed0f41d4429588a5f1bf01ce0a7e99485c"
+    },
+    {
+      "path": "adapters/hooks/codex_export.py",
+      "sha256": "3dddd36a8919ad495beb0a8203e3ae5f13237b2b13bbad199a54f4f80e5e0ec1"
+    },
+    {
+      "path": "adapters/hooks/codex_native.py",
+      "sha256": "d189ee2e19781a6af6bb1b9b03e71f6492bf32d71a5b57891263e66364c18a00"
+    },
+    {
+      "path": "adapters/hooks/cursor_native.py",
+      "sha256": "e0fa4e672a4732d4d2f52496444376d12298b1df34784453593612d1360a5788"
+    },
+    {
+      "path": "adapters/hooks/cursor_tasks.py",
+      "sha256": "986262b74cd06ef981d0cfd19fe29e187f1506a42e65c79a7caaa318c89ff97e"
+    },
+    {
+      "path": "adapters/hooks/gemini_cli_native.py",
+      "sha256": "a64ec374bf410f77eb516ee2d2b4b33c879175586404d6556e8ccb27babb59f6"
+    },
+    {
+      "path": "adapters/hooks/install-claude-hook.py",
+      "sha256": "c9cffa0940beb487445620965676551825d59c1fee2940634bec109dbe54b6b2"
+    },
+    {
+      "path": "adapters/hooks/kiro_sessions.py",
+      "sha256": "851f1340686f29a5b4b3c9563bcea047bd23bf91060e8e8ce63858dde2331424"
+    },
+    {
+      "path": "adapters/hooks/kiro_steering_watch.py",
+      "sha256": "1d26c8d88be3b9ca7a73fc35e7678e5f64a5c8e1f81e5f59fed963bf9680dd16"
+    },
+    {
+      "path": "adapters/hooks/minimax_attach.py",
+      "sha256": "269b49614b7bbc2978a81973e28529605be389d2d0dde6c4d472d82f6eca6387"
+    },
+    {
+      "path": "adapters/hooks/minimax_sessions.py",
+      "sha256": "5fb9ad3e1a20867c2c5579e69515e66d8754ba90965367d20460ea7edaa91e54"
+    },
+    {
+      "path": "adapters/hooks/shell_record.py",
+      "sha256": "1104f29df08755d7a11c43b4a6744679d00ff987d4033bb7b64f63ab82a236b5"
+    },
+    {
+      "path": "adapters/hooks/trae_attach.py",
+      "sha256": "7ec52beb5a3515bdca743e00262d983ad0eb5cdcf05416d1320c6937e2006b3e"
+    },
+    {
+      "path": "adapters/hooks/trae_sessions.py",
+      "sha256": "c2282a47db81f87ab876d7f48550ef2c271fb22e1acba889f812a5ba88aee506"
+    },
+    {
+      "path": "adapters/hooks/vscode_sessions.py",
+      "sha256": "55864d49a7ea97094024a7b92012c1850ea05d10b47ea3aa61627c71af483ff9"
+    },
+    {
+      "path": "adapters/hooks/vscode_tasks.py",
+      "sha256": "38a39221ce4d85c264a8df6f2f9ebad178e46e2ba94b861a37a63561f6f3d7b5"
+    },
+    {
+      "path": "docs/FRONTEND.md",
+      "sha256": "57360934e34baa48dacb6831fb89b903cd1a8848cc6493039629906a24f571e2"
+    },
+    {
+      "path": "docs/INTEGRATION.md",
+      "sha256": "d95af1f76c48b3a0355c59b35f50a004980d5d407c7485e2ba1dbad5870c651d"
+    },
+    {
+      "path": "docs/LOCAL-RECOVERY.md",
+      "sha256": "9334877b574f9698889fc44a3a89b281b2c0102a813ae9816f72931ba349f4e2"
+    },
+    {
+      "path": "docs/REVIEW.md",
+      "sha256": "bc4e86c20380f2d930f82b87a1bdfdbe62f15bce123319eea535b3e9e78b768a"
+    },
+    {
+      "path": "docs/VERIFICATION.md",
+      "sha256": "505112ae7c0e32cff7460da1639739b05bf14a8aebb1e68b3e6dc62869c22b6a"
+    },
+    {
+      "path": "examples/sample_project/README.md",
+      "sha256": "c1c28bd9a3f056cec81db53163906f1330ad02197c4dc1674dc21b0a45a1615c"
+    },
+    {
+      "path": "examples/sample_project/calculator.py",
+      "sha256": "5f47c195f6829b05dc11cf6780a7310948af3f182274c9ebde7fb0bd7e852607"
+    },
+    {
+      "path": "examples/sample_project/test_calculator.py",
+      "sha256": "a9645b73596189699849e76b6a085979016d7aeb6c0bd3eb716ec4d31190bb3b"
+    },
+    {
+      "path": "flowmory/__init__.py",
+      "sha256": "aa26408560d94be80ae18bb9f648a3d4c0424a0477b903d1e9b2289e129e3bb6"
+    },
+    {
+      "path": "flowmory/__main__.py",
+      "sha256": "a58be3e043a398d9318d5f08ddabade4797a7ad6b8364f327d03e380f877adb9"
+    },
+    {
+      "path": "flowmory/adapters.py",
+      "sha256": "05ceb65906f7ff88334ad84b98e3c5a8d34cea47cf3139c1d3ff1b03c558b8fd"
+    },
+    {
+      "path": "flowmory/analysis.py",
+      "sha256": "273a02c7682804b5138cf4780e7811c57591ab077ae0879fc11e8de80438e8ac"
+    },
+    {
+      "path": "flowmory/app_review.py",
+      "sha256": "bd8a476bc413a9ecba063c2aab4fd70d22beeef4be8efcd8a958a6969e68367e"
+    },
+    {
+      "path": "flowmory/audit.py",
+      "sha256": "d2b3335de3a2d2a4544b9946cef34d7fc3f7bf208f55d3e29eb15b4c55168806"
+    },
+    {
+      "path": "flowmory/backup.py",
+      "sha256": "723473bbb89cc89dc55134c02ab7306cd557f65b70947df0005eba2ab969901c"
+    },
+    {
+      "path": "flowmory/behavior_contract.py",
+      "sha256": "d0f040194534933b71f74f7b0b9c01b82688221e65bd2f0fe0da6ee48109a4c5"
+    },
+    {
+      "path": "flowmory/capabilities.py",
+      "sha256": "1e6a0fe1457f62693ea62f412d30796562583e60e6b47893cff3a0b52df1dfc4"
+    },
+    {
+      "path": "flowmory/capability_proof.py",
+      "sha256": "506fc26db31ec260db6dd5767b0016e90d09072d091dfb5afd51b255beb799d7"
+    },
+    {
+      "path": "flowmory/cbmem.py",
+      "sha256": "4e15b2b343893b074e2ece0fc646febeadc9fb47f725b6a9d2a910a5adeadaae"
+    },
+    {
+      "path": "flowmory/cbmem_bridge.py",
+      "sha256": "5b45fc67f541817825376feff6195f3d66c248b4f9ca001ee92632ee657144ac"
+    },
+    {
+      "path": "flowmory/cbmem_source.py",
+      "sha256": "f1f8e284394350464195bf762e9b9695781b2cf6e2b7f448e178aa86dbe2149f"
+    },
+    {
+      "path": "flowmory/central_cli.py",
+      "sha256": "cf108f614b9ce85a10894ce182b3d1802d59f8eca4791340f71e4702662ab6e8"
+    },
+    {
+      "path": "flowmory/cli.py",
+      "sha256": "a604b9e95f461a8bbfca697a36dd51c12d630d3ed1a8370d5d5a495a53b1db56"
+    },
+    {
+      "path": "flowmory/closure.py",
+      "sha256": "9dacb9bb197e6f1b8699025eb5100e6a45afbaf4cfaa3059643b6d5466a9b4e8"
+    },
+    {
+      "path": "flowmory/compile.py",
+      "sha256": "2342de31149b95404ef0e0ba80a2044b419320732912d5f1398aa9c293a2f205"
+    },
+    {
+      "path": "flowmory/conflict.py",
+      "sha256": "792fa899880e8a42354a77b7371dd1e7c446fa27a0b51568dd8290019fbbd929"
+    },
+    {
+      "path": "flowmory/context.py",
+      "sha256": "793cfca65660558cf260589ee799938a290d94fb773ee2266c6e559f577f5fe0"
+    },
+    {
+      "path": "flowmory/cycle_receipt.py",
+      "sha256": "a958e981adb91a4c61cb848afb06b14aba3d4819271a8872d62e062fe5dab430"
+    },
+    {
+      "path": "flowmory/cycle_state.py",
+      "sha256": "38b78b00f659025eb07d86c9f1d586b11a8846809e0055a984ca9ac53f06be8c"
+    },
+    {
+      "path": "flowmory/dashboard.py",
+      "sha256": "de24861f80e91082ff23632e684104b839f7b5fcfe22b9ea6816e552e42af690"
+    },
+    {
+      "path": "flowmory/dedup.py",
+      "sha256": "7c6b8c84d62f987b8b34c2184743ed8037da9743f3a5c69036c6332690c0dd42"
+    },
+    {
+      "path": "flowmory/demo_native.py",
+      "sha256": "54e6be819e4f27939859680452460919c1ab0600a1110f61e58f12e874139051"
+    },
+    {
+      "path": "flowmory/demo_workflow.py",
+      "sha256": "b7cc73d3a3e01994120b0c6f58347e52f3ef36f704aa56855f942e8a1d712a4d"
+    },
+    {
+      "path": "flowmory/eval.py",
+      "sha256": "ac98d3fc670e38e671a1d3ca2a029e9037bb88680eee2dc29b6f88a78dc15ab1"
+    },
+    {
+      "path": "flowmory/events.py",
+      "sha256": "deca28e85ddf722079f741aba09e49e4d301c10ac1b497f63ebebeb5ab741bed"
+    },
+    {
+      "path": "flowmory/evidence.py",
+      "sha256": "c9f79d36feb24c3b45b12869be5ff1750de872e09cf35928d3272a2918cf1e77"
+    },
+    {
+      "path": "flowmory/export.py",
+      "sha256": "874c69d2a0e9e39e2a26de8a8adbc7e0550cf1244ebbbf97e9323f76ddc0e6ec"
+    },
+    {
+      "path": "flowmory/flowmory_shell_hook.zsh",
+      "sha256": "7ad29807297ac8df0de66106bd438be3c793d68f831d8acccbaa38a1e0b09e10"
+    },
+    {
+      "path": "flowmory/forget.py",
+      "sha256": "1e5cc99a92b8cc49089f1525aba8d4cbe7cf94f1d2c9ee09650d25157027f463"
+    },
+    {
+      "path": "flowmory/gateway.py",
+      "sha256": "a1cd90e9274546502a061657aebe5ad4775c6200fcee6c4aebb7a3a59a7c898d"
+    },
+    {
+      "path": "flowmory/handoff.py",
+      "sha256": "96d8eeb47690cc1f7ed9b31d2ca9bbba75fbb9340d4c0377c615b9420c31800c"
+    },
+    {
+      "path": "flowmory/harvest.py",
+      "sha256": "a7e8a779b2e6c6d5938e85dd908946a67a12d9ca52507581fa0fd7ee6ab2224e"
+    },
+    {
+      "path": "flowmory/health.py",
+      "sha256": "ea1b8e9c6975b313507cd75c3053a4173458ed96c0b94f8923b370cd753a7379"
+    },
+    {
+      "path": "flowmory/hooks_gen.py",
+      "sha256": "fb4eb6e05829fa62150fab934ae70a3dda219b30d8362b52510af995f1c1cc39"
+    },
+    {
+      "path": "flowmory/hub_service.py",
+      "sha256": "e07039d7728de726fc64aabbdc959def2a53c30c7073fa1f99e02ad810f0ea93"
+    },
+    {
+      "path": "flowmory/ide_companion.py",
+      "sha256": "b398e2e9f7967677932d984333ef8f04924c11a400ff91efb61d250fa1f4c1d4"
+    },
+    {
+      "path": "flowmory/inbox.py",
+      "sha256": "f8e7f2c3a212016d697dfca3165d64aec769927aea953b2179530f906ac07015"
+    },
+    {
+      "path": "flowmory/ingest.py",
+      "sha256": "2020e698d3d342986eec81983b33910d59a158fb8f837d7554841c651c51f906"
+    },
+    {
+      "path": "flowmory/init_scaffold.py",
+      "sha256": "1d7b50517fe00fd2cbf977381d0d3c00f8b70089f25433be791775138bf83432"
+    },
+    {
+      "path": "flowmory/insights.py",
+      "sha256": "acb77b41bd1647f0d26221cff3a905207d424f23a391a20964d6c4a3b7d59455"
+    },
+    {
+      "path": "flowmory/key_store.py",
+      "sha256": "e1c938b8b66636c0b161e4e522f2c99634ca9d0735a0f6a04a4cd56c1dab23c3"
+    },
+    {
+      "path": "flowmory/lifecycle.py",
+      "sha256": "0ee9e047d6e25e2fcbedd710952baf0c029a6a1c02c2b4ca13572cc0cdfca6bd"
+    },
+    {
+      "path": "flowmory/local_tools.py",
+      "sha256": "650b2ca226e856d440603fb2e4a908302b6941cdb69af22d6f1f4c85cf46c145"
+    },
+    {
+      "path": "flowmory/lockfile.py",
+      "sha256": "c8c7a818551a0a809b1fa5d8c9a534a1a395b7d18ff2fd5a24898c367329fd8b"
+    },
+    {
+      "path": "flowmory/loop_state.py",
+      "sha256": "efdbb0202de3d09622830fb26da40db7648622ffa7edffd528f11705e335ea76"
+    },
+    {
+      "path": "flowmory/memory_api.py",
+      "sha256": "3314e6694bcd2635f6d9d9b353d28e91ab24417d08d9768cd041949ad3b96e67"
+    },
+    {
+      "path": "flowmory/memory_compiler.py",
+      "sha256": "d85ec264f14761d88e8558509604f3db904a09f29b46be4c81d76aca6a0b22d5"
+    },
+    {
+      "path": "flowmory/memory_federation.py",
+      "sha256": "4818ced6e7471b2709c429b70a6891208d7f89244389d741480d99b55803796b"
+    },
+    {
+      "path": "flowmory/migration.py",
+      "sha256": "7563dd91e72f6a927846337d78eccb86d1596d3a5a37a262178c7a5aec30fe66"
+    },
+    {
+      "path": "flowmory/privacy.py",
+      "sha256": "16f44bc7fce1b604ac9a6144a578fbc456b1c9d14498da086cdd2e2617b2ca5e"
+    },
+    {
+      "path": "flowmory/privacy_rules.toml",
+      "sha256": "5bcfe6ba192651069c9effea7696e230d49b998c72dd5a4a8458486c88ce01ee"
+    },
+    {
+      "path": "flowmory/profiles.py",
+      "sha256": "6749c1eed682717f251ff8bc80a130ffac8f1ed7e989e2bc97b431b8ff125bde"
+    },
+    {
+      "path": "flowmory/project_id.py",
+      "sha256": "7dc1dd7e8fc5d5505d2f586818b2201e35131612cd7bdd1864bfbfb636b96dce"
+    },
+    {
+      "path": "flowmory/project_memory.py",
+      "sha256": "77c7cbc5748dbe07a67967d494627e55a6fd776bdfd9e829d5529afeaae26148"
+    },
+    {
+      "path": "flowmory/promote.py",
+      "sha256": "b3e11dd6b031da05e74cb5332762a1c823f0fe229edb2087d89573c93f93a39b"
+    },
+    {
+      "path": "flowmory/providers/__init__.py",
+      "sha256": "8ec77137d784b6e5d03a91f2cc1967a52c17a228003ce448ea17b204fcafce12"
+    },
+    {
+      "path": "flowmory/providers/env_api.py",
+      "sha256": "6fb1d161b149504af2d71af5237761a9bf879f8fea8b280a46ae2dec371b9406"
+    },
+    {
+      "path": "flowmory/providers/noop.py",
+      "sha256": "2a413b8ac0707a00b78f6229422d1570519e1fae40b2e505bed2c53127620180"
+    },
+    {
+      "path": "flowmory/providers/registry.py",
+      "sha256": "c79e969f0777aaa396dfe767a82a3cef80b2a83d6161994e6eafc34d3bc1bf14"
+    },
+    {
+      "path": "flowmory/query.py",
+      "sha256": "b33cd7dced13a11446a86b944fd0292c831275702a2cad5b9095c3c98538decc"
+    },
+    {
+      "path": "flowmory/queue_compaction.py",
+      "sha256": "d8f0e1ca7f0fda5cd0a06babab09dd1850fee7fd29a4e5825acfc4d738112ae0"
+    },
+    {
+      "path": "flowmory/raw_tracker.py",
+      "sha256": "0f534b5cd8898d2bb6e6004add678c017c22da6a0c399b716de2b9fefda3b1ba"
+    },
+    {
+      "path": "flowmory/recall.py",
+      "sha256": "aa54973374b9f78b46a002536a69ffd63ac084afc594403e676dfd5ec8dc9c29"
+    },
+    {
+      "path": "flowmory/registry.py",
+      "sha256": "dea746a46f3b15b1b320942113335f779b1e3ab4ff4e1dd54976ff1550a2e098"
+    },
+    {
+      "path": "flowmory/resources/__init__.py",
+      "sha256": "0abc7632aab94cb2240a9fc9abd0c0dc87e2ad10e88caf63c635a85d346fe038"
+    },
+    {
+      "path": "flowmory/resources/eval-suite.txt",
+      "sha256": "ee97eec0f576902392328e0f2983f5af4ee4f249029213ee82f0528a9fb65ac2"
+    },
+    {
+      "path": "flowmory/restore_activation.py",
+      "sha256": "3acdd63be6cb5a2b4158acf5bf1b294a94f8f636dfedd8247cf9382fad15ca83"
+    },
+    {
+      "path": "flowmory/review.py",
+      "sha256": "1d77bb88f16d5d5ae77d6c71b52aae12ad131dc5088f478e6bdf63518076e3b2"
+    },
+    {
+      "path": "flowmory/review_example.py",
+      "sha256": "6a8edde3d3a68223e8986477b668927b32afbf375d1769c6e79427f3c8eeff32"
+    },
+    {
+      "path": "flowmory/runner.py",
+      "sha256": "87ec6a2960433d9b939a109726185ca1fd564bc294b3249a531fe5d0f6d0809b"
+    },
+    {
+      "path": "flowmory/schema.py",
+      "sha256": "2ee9d608af73a53736096d7c7de5391d08de955a3377e0289cd667e3e9f7d317"
+    },
+    {
+      "path": "flowmory/session_bridge.py",
+      "sha256": "081ecd4b5edd391a9c75e4bb8411c3382d3c54c3bdd8a477970bb2a34158c1b0"
+    },
+    {
+      "path": "flowmory/session_ingest.py",
+      "sha256": "e4c4193f15751bf80fa303dc29ce53527aa211007bab97fbe9b63a94dc1d3e3d"
+    },
+    {
+      "path": "flowmory/shell_hook.py",
+      "sha256": "38ef5ea3d0f2e30ebaadc32401cf9d31d0bda1e43086f11f712ed432b2b780fa"
+    },
+    {
+      "path": "flowmory/stable_promotion.py",
+      "sha256": "9ece176460f5b43a30e69aeb33e8d7e01f36ba59feda4ff279118048d7ab0c45"
+    },
+    {
+      "path": "flowmory/structure.py",
+      "sha256": "7e2222acf84db3bdc67b5fc28002c81ea65fb63fb47dd2e5f211f4f29e2b6584"
+    },
+    {
+      "path": "flowmory/structured_candidates.py",
+      "sha256": "e601e512059b3ebd86035699bed391e9a4f8c2c91c3eec0a67f923134604fa29"
+    },
+    {
+      "path": "flowmory/supervisor.py",
+      "sha256": "e7f27320b8f13a09a8e2829c2d34dd2b5c67eac66a6a416a491c9806f0998b0e"
+    },
+    {
+      "path": "flowmory/tool_registry.py",
+      "sha256": "32e02be300244c1f79c3e609a233f7f65e7d9427969d18114d49ccc73f59a573"
+    },
+    {
+      "path": "flowmory/unified_view.py",
+      "sha256": "8ca069a2f9d96c92a95ef37eb7a89aa8ae26b985242bc13db21a467bb653a3de"
+    },
+    {
+      "path": "flowmory/user_scope.py",
+      "sha256": "a7d9bc5cea7edafd1d958687c9e8ec98f821ddf8531282e1c1b164d3843a0df5"
+    },
+    {
+      "path": "flowmory/watch.py",
+      "sha256": "09c545e9295ac84e5a2fea2d2627711dfe2517560303796a3892cd2643120e70"
+    },
+    {
+      "path": "flowmory/webauth.py",
+      "sha256": "e3e6b88fb592a70c09f5e561abec4b5b4ea65834c8df7882e5543f763872b1a7"
+    },
+    {
+      "path": "integrations/ide-companion/extension.js",
+      "sha256": "be940b13e60b12426eb25af4e2c4b73de2a7db481fd08369f44135686eab5760"
+    },
+    {
+      "path": "integrations/ide-companion/package.json",
+      "sha256": "02b3fa75fa266dc2e0c20508c1511ced30ff37e660aefd8580d5d1273f18e400"
+    },
+    {
+      "path": "integrations/opencode/flowmory.ts",
+      "sha256": "2baaa21cb2d97b8ab21d1bca2f111e18b57b4c34969acbf7e07dee0f54f6a8ae"
+    },
+    {
+      "path": "mcp/__init__.py",
+      "sha256": "7ec2d4dfeebf3639ad499c3d34e0d9d815ba88c80a62dc6684670fd9f658a396"
+    },
+    {
+      "path": "mcp/demo_executor.py",
+      "sha256": "dcac459151879b0a69109d336a79c66abfd70edd8dc3808769a3fe059b6827c8"
+    },
+    {
+      "path": "mcp/flowmory_server.py",
+      "sha256": "663cdcf0d8661f7c6b589b74d3a13085351d0c5e310bf52f2d9f524c63c6c910"
+    },
+    {
+      "path": "pyproject.toml",
+      "sha256": "1dc7e159af907ab1f5680f9da23ee2a851f6bee2853ddfb0883cd4d9d839110b"
+    },
+    {
+      "path": "scripts/check-local-alignment.py",
+      "sha256": "aca171f790941c3637ba933bd96e856b6ff26e63be59e36a450b2f94d089b456"
+    },
+    {
+      "path": "scripts/demo-native-session.py",
+      "sha256": "c8ef61f0ec9768265407dfaa8e9c606d81bec9ce383448392f63e7a395495aac"
+    },
+    {
+      "path": "scripts/demo-product.py",
+      "sha256": "ee86faf2d6cbdfeb9b57c05a15945ddcc65f31faf50d2a254493e54657ba38be"
+    },
+    {
+      "path": "scripts/evaluate-organization.py",
+      "sha256": "aa026590bbc2c97cd5970fb8b4bab8106fdd4a6f51b2a3fb83dfe02437efbfd7"
+    },
+    {
+      "path": "scripts/flowmory-user-wrapper.sh",
+      "sha256": "dcd00c45d530d7bc01f3d8e664dbafb3794b42debce5595dee81c2691e62f7e0"
+    },
+    {
+      "path": "scripts/materialize-runtime.sh",
+      "sha256": "0039c740ae2f0ccf650a6250a58379530a0a5e769aa2da7c9a5c61dbfd074d21"
+    },
+    {
+      "path": "scripts/render_entities.py",
+      "sha256": "1e9ba3c9f250418788fbb9a60e7652642cafa5b455fe82ecde88e66af7278d65"
+    },
+    {
+      "path": "scripts/retire-legacy-dream-writer.sh",
+      "sha256": "6f78b4ccbbcb7d66076dfd61f4886155a1845e99e0ae040524a0d630a75c2bd3"
+    },
+    {
+      "path": "scripts/review-check.py",
+      "sha256": "dba327c8d7f3975bc5cc215cc75e9059bda6cb36003bf3cec16a155462b004d8"
+    },
+    {
+      "path": "scripts/review-native.py",
+      "sha256": "1a9237397d9f29dd1b190ad0666492a0a63db074f81623e200e5f24137b9320b"
+    },
+    {
+      "path": "scripts/write-runtime-manifest.py",
+      "sha256": "9ba9da19642ddb04192732260bcf1a8ed76cb061108a0b7c970213effd04e4e3"
+    },
+    {
+      "path": "tests/__init__.py",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "path": "tests/conftest.py",
+      "sha256": "dfb413d4eeb2ca79fd2d5e44f1029b8e9b7b5a809009d4f871523c733538e931"
+    },
+    {
+      "path": "tests/fixtures/organization-quality.json",
+      "sha256": "f5e288664dcfcfc76c77607253966ee14b722df58532de5c60ce1358e210dc0d"
+    },
+    {
+      "path": "tests/fixtures/recall-eval-b2.txt",
+      "sha256": "e7762c6a1dd9c97345bc468206819cc42f15744c2cae6f2726ffe53e21731ccb"
+    },
+    {
+      "path": "tests/host-companion.cjs",
+      "sha256": "71257df4a4b0a5428c1ec54b63a7bdb806bbfd236958d887e19ab12b4df423e5"
+    },
+    {
+      "path": "tests/host-opencode.ts",
+      "sha256": "d289916b2ddcb6a377ba8487eff43c42c4740d92cfd2293dc5d55f2932fe0119"
+    },
+    {
+      "path": "tests/test_alignment_contract.py",
+      "sha256": "08d67fb97615b0efb9354984d0105f71b3edecd43b8169b1437da6b5ab08cffe"
+    },
+    {
+      "path": "tests/test_alignment_review_cli.py",
+      "sha256": "6125c34f05a483e6ce6fb48035589c0ede0ca358c364f1219ff64ebf25716d48"
+    },
+    {
+      "path": "tests/test_alignment_review_status.py",
+      "sha256": "8d229e2baaccd5cccd25e4bfcb239557292c1f65f5f3983168d7f796b0d6cb8a"
+    },
+    {
+      "path": "tests/test_analysis.py",
+      "sha256": "fe124551026215858360a47d1b98ff8090e87ca9d9217019010622666b449664"
+    },
+    {
+      "path": "tests/test_analysis_batches.py",
+      "sha256": "57009de95445470466754b5e854260b64a06b1a7f2f3148b6efa7ea2529899c8"
+    },
+    {
+      "path": "tests/test_analysis_compiler.py",
+      "sha256": "6e696b63421709ec898383239d4919869d3d402d998eec541364abd61bf45db0"
+    },
+    {
+      "path": "tests/test_antigravity_native.py",
+      "sha256": "bd776adbd208f3f7f16f1ab38060bc06d6c924d023a4bc5224fdd45352111135"
+    },
+    {
+      "path": "tests/test_app_review.py",
+      "sha256": "7219ce9b931f2da855798cd9fa3be78160c856587b57411ab91748e0601a2cab"
+    },
+    {
+      "path": "tests/test_audit_cbmem.py",
+      "sha256": "832abc2069145c9194e289898793dc753bcf7e6c8e95e644222f8e1dc354bf26"
+    },
+    {
+      "path": "tests/test_audit_fixes.py",
+      "sha256": "7162a6eb0330ec028a5500c1e5b841416960f7cb5c4be35c701c6eee00b73833"
+    },
+    {
+      "path": "tests/test_audit_health.py",
+      "sha256": "9347f986bdb16205d78252e3451a73ac9882b1a29de779af5949587e7114f267"
+    },
+    {
+      "path": "tests/test_backup_format3.py",
+      "sha256": "c1e2bf239551943c567c3dd792253d3bfd465dee8c8e1b6e0c1fbb3a9bd76ce3"
+    },
+    {
+      "path": "tests/test_backup_keys.py",
+      "sha256": "1dfc3bdd9d981f817199ce7b16f0001067dc670064b247e5f6bbcd022dfa6ed4"
+    },
+    {
+      "path": "tests/test_behavior_contract.py",
+      "sha256": "e0362eb0d8e9c98963f8ed1e20692f26782a53190fa65881f8819bc256549ae2"
+    },
+    {
+      "path": "tests/test_capabilities_fail_open.py",
+      "sha256": "7367b0ae0721fdd542adf94f092c735c29e6f9e2b2b8f1502106e72535b65322"
+    },
+    {
+      "path": "tests/test_capability_probe.py",
+      "sha256": "6c5107951184e166377ac2066f29d7340aa56bc1996775783b4359e3b656dc96"
+    },
+    {
+      "path": "tests/test_capture_completeness.py",
+      "sha256": "35f64f5109a2229ad27517a48baf2a9f7381a5a8aeb0c1c8deb471e0e9b5c96b"
+    },
+    {
+      "path": "tests/test_cbmem.py",
+      "sha256": "da012c42ad90c557b5077453f56cff01cc2dd3228f99618df9f263754dbc4df7"
+    },
+    {
+      "path": "tests/test_cbmem_cli.py",
+      "sha256": "a7f832147bf4c61853d950c490aacd480c6ed0e393335a2fba69c7c9b4fb9159"
+    },
+    {
+      "path": "tests/test_cbmem_source.py",
+      "sha256": "f89afce1d5ed51c0c606f07ba4d6c8995a9548c5f504bd76551a6cf3fed7a658"
+    },
+    {
+      "path": "tests/test_central_hub.py",
+      "sha256": "25b1a6c5f6f4958f80ab4563f83e0c61d403622327e82e88c32572bd3252470c"
+    },
+    {
+      "path": "tests/test_claude_native.py",
+      "sha256": "4c4b3749c72f4bcd9dddfa5629bd3b38e0eb2a27ada6147080652e384dae3939"
+    },
+    {
+      "path": "tests/test_cli.py",
+      "sha256": "974ee2e56b8485043200c1acafadff540e1082afabc3d77eac8ad3a5a53cc7a3"
+    },
+    {
+      "path": "tests/test_cli_recall_packet.py",
+      "sha256": "bde493a4888d80298e632c62772400dbed41c75183df90cbb70311f718ba95d9"
+    },
+    {
+      "path": "tests/test_codex_export.py",
+      "sha256": "1d64880619c1759bb5c624061a4771ee968f1cd13453cd1e4d391ebcf2c96181"
+    },
+    {
+      "path": "tests/test_codex_native.py",
+      "sha256": "7a0e43b9f75c6014c14c4177ab2eb589f3a1fd47a648627c61a53097dd1d00c8"
+    },
+    {
+      "path": "tests/test_compile.py",
+      "sha256": "9bbe65407cefeeb78a989fd9e8bd42ad762140083fe0f1e983cc3454072d90b9"
+    },
+    {
+      "path": "tests/test_compiler_efficiency.py",
+      "sha256": "93d5d059ae93437aba4ee71b1e97a8c17bd338352ef838feb5f3672f9ecb1ce3"
+    },
+    {
+      "path": "tests/test_compiler_repair.py",
+      "sha256": "cdc2da73b6c87d0f9c8a866ea2207ca7a6e54bf8d2e2e10ff54d82a76d838034"
+    },
+    {
+      "path": "tests/test_conflict_insights.py",
+      "sha256": "82e9cd3a2c1efaca508c2f043af452fcfc025315777b9dcb5208ed4c22a24492"
+    },
+    {
+      "path": "tests/test_context.py",
+      "sha256": "39b3c4246f62e4a317efd4fb81c569b11a6de9a3850c5c094c766e96952a5597"
+    },
+    {
+      "path": "tests/test_context_project_scope.py",
+      "sha256": "5e8e8f1e45e1ae3721dfd206542e0ac090f234928eca96ce17ca63a6ee970439"
+    },
+    {
+      "path": "tests/test_context_resolution.py",
+      "sha256": "acedabbfc15570c5c415a0671bf9f0a4bdd8a7599a9db2081cd358e414f217b0"
+    },
+    {
+      "path": "tests/test_cursor_native.py",
+      "sha256": "4d02fc2a51123f4b833ab4ecc9bc51cb55dd802c4d9e6111f5b7ef15fc8ffb32"
+    },
+    {
+      "path": "tests/test_cycle_receipt.py",
+      "sha256": "fcda17867cf81b8fb7afd9d4889e20a007a19a6f60382278cc03769bd988dfe3"
+    },
+    {
+      "path": "tests/test_cycle_state_v2.py",
+      "sha256": "8de3942aa070b9ebe05e6835d333940ba730313b264d86c95c74d88dbef309f6"
+    },
+    {
+      "path": "tests/test_dedup.py",
+      "sha256": "f89069635890bace140fc7d6bd53a85727fd89fb39cf2f0b14b9b7a620835a2e"
+    },
+    {
+      "path": "tests/test_demo_executor.py",
+      "sha256": "30adc7ef7422709b68f82eb5de9104bf18e4cc592a90c709e3dd82a4ae884ac4"
+    },
+    {
+      "path": "tests/test_demo_gateway.py",
+      "sha256": "3479f76352f2cbe2065a815103e65b82d54a264e46f07188d1c85b8f719d8d84"
+    },
+    {
+      "path": "tests/test_demo_native.py",
+      "sha256": "c21920e6a3eede57f74f3d980f3919e041bae25216659e6826caf413c94e1fc4"
+    },
+    {
+      "path": "tests/test_demo_native_session.py",
+      "sha256": "3b3842050f3f7b6159d9bfc0498c87d52a3c529d21795527e5cdf8c8b54dd5cf"
+    },
+    {
+      "path": "tests/test_demo_tool_binding.py",
+      "sha256": "14edceea09404931bfd7ed489fccdc53cf9b76a2ea36dce2210186cbdcd21ace"
+    },
+    {
+      "path": "tests/test_demo_workflow.py",
+      "sha256": "3534b5e2c4a94af43f6821aec0ceafa063e8448cec253cbe781a03ca70df783e"
+    },
+    {
+      "path": "tests/test_deterministic_federation_quality.py",
+      "sha256": "87277deaae5ee20e6bae92a9f44fe255c4ca8bf31eb2197e99020c1703b322a6"
+    },
+    {
+      "path": "tests/test_entities_render.py",
+      "sha256": "95166a342e082fa412a1a57b4d4b6d411dcbe7c2b745858281316919faffc629"
+    },
+    {
+      "path": "tests/test_eval.py",
+      "sha256": "24b516c4555a3d58ac5104c6d0caa4fdd79c53bcce5485578de9d4970f3945c3"
+    },
+    {
+      "path": "tests/test_events.py",
+      "sha256": "8fd7ff5b1e008b03b7b5b223286f69e6ef264e0e6f6473adc488703a0749e022"
+    },
+    {
+      "path": "tests/test_evidence.py",
+      "sha256": "dfdb25cc06ae3ffb0e031eb03df1e6f471a940074bafcb09e335181b14985d35"
+    },
+    {
+      "path": "tests/test_evidence_lifecycle.py",
+      "sha256": "fa7cbe96a3632af7b7b06de6d1c406cf5414d6beb67e97d6d11c3743e368e827"
+    },
+    {
+      "path": "tests/test_export.py",
+      "sha256": "d9e76a3054c7912a76195254cdc1e87e7f3ef932bd2c2ab54bc15c7e12896d7b"
+    },
+    {
+      "path": "tests/test_federation_repair.py",
+      "sha256": "32e9e9bd5fc13e2ebecc88742199638477e79c7ce2e638b114d7d24e016c05a8"
+    },
+    {
+      "path": "tests/test_forget_retention.py",
+      "sha256": "1aa9be722a13e8a89c3cf227c6a560f77b45aadd9e83c41e4a7bf4ecb01a06f1"
+    },
+    {
+      "path": "tests/test_full_integration_e2e.py",
+      "sha256": "b3e1bc2e9503dd481c7035df96396a0355f0d302d7838e560d78684fe7a318a5"
+    },
+    {
+      "path": "tests/test_gemini_cli_native.py",
+      "sha256": "8cc7a9a00eca990d360219513aefd6cbbb991fde5f78c9c27cf91d2a79727f33"
+    },
+    {
+      "path": "tests/test_handoff.py",
+      "sha256": "d5d1695c3f735af5a0dda62ef42322d3aa8dcfdd23ac43c462c6351fec108ae0"
+    },
+    {
+      "path": "tests/test_harvest_slimming.py",
+      "sha256": "c5bed162b1dcbed1e2176c258bbfb2ea0994af39b255a81dc577575c4c3fa757"
+    },
+    {
+      "path": "tests/test_health.py",
+      "sha256": "b1965dde598c34c652e5952c8060c0171c019e67d28197da556a29474097f721"
+    },
+    {
+      "path": "tests/test_host_repairs.py",
+      "sha256": "fe2cbf28d186d9550bc55eaf27cbb6e18a8f2034af4aa4b320f0ef05f1936bd5"
+    },
+    {
+      "path": "tests/test_hub_service.py",
+      "sha256": "46cc053d4ee3c9bf8a8889d64fb4d0f99637207500208114d799cb83c7f9852b"
+    },
+    {
+      "path": "tests/test_hub_surface.py",
+      "sha256": "06ddf956a61205fdd37fecc5935deea506a8077f12d01fa59b5a619d88ad6bda"
+    },
+    {
+      "path": "tests/test_ide_companion.py",
+      "sha256": "e34be1a57c63f7057dfc9437b36da3dbdc8c3768b83e0ef7ecce65ab9b6aebd3"
+    },
+    {
+      "path": "tests/test_ide_result_observers.py",
+      "sha256": "6b30589ddde6c0d01479e8fdf9feaffb086c6f08ec164843854b278750701a5f"
+    },
+    {
+      "path": "tests/test_inbox.py",
+      "sha256": "c16a0ad3cebe526df96a2bd3c993aafefcf971115402ecdac356872c239b5279"
+    },
+    {
+      "path": "tests/test_ingest.py",
+      "sha256": "ff04cda1dd1bd3fd9d8dc3dc336dd34f77df6a5d498730226d9989562cf5d607"
+    },
+    {
+      "path": "tests/test_init_scaffold.py",
+      "sha256": "426ab07d982814d90d7d7199ef045cabc3c8bf3596a2039b41402c373f57558f"
+    },
+    {
+      "path": "tests/test_install_global.py",
+      "sha256": "04a590138a974f277733482a03a5fcfe4500e87970e8a2bb63b0d124a5ef9f5e"
+    },
+    {
+      "path": "tests/test_install_ide_hooks.py",
+      "sha256": "b5ec21aa5aa09dfdbdb00813fa51a5538151680034ad098192e84f1f33db18c8"
+    },
+    {
+      "path": "tests/test_key_store_security.py",
+      "sha256": "829d397f630de7007e4c9b790a005e46532d3ccd0fea9a24020246a9a280c272"
+    },
+    {
+      "path": "tests/test_lifecycle.py",
+      "sha256": "e163867850b7347d2753df6cb47a1fb22a9faa017c2c76c99c67fa9aa7ec7440"
+    },
+    {
+      "path": "tests/test_local_backup.py",
+      "sha256": "62d0e1348fa6229f3365e3751e8c7e3368932b1210fd9d2ffe619d27a95a9ae4"
+    },
+    {
+      "path": "tests/test_loop_closure.py",
+      "sha256": "0f0657a7d5ccf9803d38069f0c2fe843e3dd16f50c6a7faeb35fc0992a1bf337"
+    },
+    {
+      "path": "tests/test_loop_state.py",
+      "sha256": "cb8fef7ff0fe868a9c9fe399b7486c879ddb293145ac2fc148dae1c1d3802d3f"
+    },
+    {
+      "path": "tests/test_mcp_server.py",
+      "sha256": "73201971689062ee9ca4f9284147d13a3ff6c1175eb02068259c1280b1fd9193"
+    },
+    {
+      "path": "tests/test_memory_api_recall.py",
+      "sha256": "cd22730aa65bd3596f4918ea274c10933208d010068d436f2259133be26efcb7"
+    },
+    {
+      "path": "tests/test_memory_e2e_repair.py",
+      "sha256": "fdae83086e31ba401044921577bae4b31d92ab538b80701ddbf290e3f77c498a"
+    },
+    {
+      "path": "tests/test_memory_federation.py",
+      "sha256": "e168a9d1969062c854aaa6c36ea1d7e77864e371b26ed7e3bcde334d7bd195cd"
+    },
+    {
+      "path": "tests/test_memory_time_order.py",
+      "sha256": "65a3483f209f97ad21df11b8846619a8ab33ea6b01deb40ab866f8a878c35a4a"
+    },
+    {
+      "path": "tests/test_native_output_presentation.py",
+      "sha256": "b71989697100a888022320ae8790e93339eb00eb6d8052e1367d3425e1e66ad0"
+    },
+    {
+      "path": "tests/test_native_task_context.py",
+      "sha256": "1740ddafc432bf5474c9e7682450a194075125b3c56c82ec1143b6a2d7decfb0"
+    },
+    {
+      "path": "tests/test_native_task_recall.py",
+      "sha256": "c2a6a0d2a9676f65fbbe55e8f038e971c1ac5450d36e1382780f3d3c01ed4377"
+    },
+    {
+      "path": "tests/test_no_model_organization.py",
+      "sha256": "eb5fe35cd265a37fb809b6aeefb8b647a84e53f8f6b81aab3ee2407b8885d70d"
+    },
+    {
+      "path": "tests/test_no_model_shell.py",
+      "sha256": "9dbc16a1625b2fd1124d3eb0f8982e9fa031374cb2cea16be7fbd991e3380032"
+    },
+    {
+      "path": "tests/test_observed_workflows.py",
+      "sha256": "faf6840e2982c78d2e68d874b8251473abcf717424a36ca554c1aee02a4c9acd"
+    },
+    {
+      "path": "tests/test_opencode_integration_contract.py",
+      "sha256": "78eab39d6f72fce283e6cc8c36f776840b13e17019296ff2f9435de5527a05d7"
+    },
+    {
+      "path": "tests/test_organization_preservation.py",
+      "sha256": "f7bc464d78612b8ca23e1ff3d25b8202cc192a9cf910fe987f500ea16a8b9810"
+    },
+    {
+      "path": "tests/test_organization_quality.py",
+      "sha256": "c69a38712a4df84461adeabad0cf95568f15630276ebcd3b5426285c640374f6"
+    },
+    {
+      "path": "tests/test_organization_recall_quality.py",
+      "sha256": "893b83b18409d32b78d2572fbf220b1a013ac2235c30c35c880bf7c0bd3a41bb"
+    },
+    {
+      "path": "tests/test_organizer_recall_repairs.py",
+      "sha256": "64882f6dbd62622671fb96943820e2f9be36ea7c68d2afb50d4acf16de686906"
+    },
+    {
+      "path": "tests/test_privacy.py",
+      "sha256": "811d9674fd6be22465352100c419b0348fc2eb0ae721f06df26d374aa865f710"
+    },
+    {
+      "path": "tests/test_project_id.py",
+      "sha256": "55c54f6d6e67862521728c64b348e580e90a562bcf20e89a2ba77d5518c0fd32"
+    },
+    {
+      "path": "tests/test_project_memory.py",
+      "sha256": "a94afce2c614cd8eefe0a586e44c4446d398af643b00d425b699ac9e21dc09c5"
+    },
+    {
+      "path": "tests/test_project_startup.py",
+      "sha256": "1bd860bad2d9314e3757bc6bad2aadee1a13dfb7e962166d2940582d12f54008"
+    },
+    {
+      "path": "tests/test_promotion.py",
+      "sha256": "f4cd24772735cfe8a12d6f5217452627088d71979913c8556667ac14d18dd254"
+    },
+    {
+      "path": "tests/test_query_recall.py",
+      "sha256": "d7a6b85af917eaefbadc0babd6c503be88eb33239f7125f5175e6d9f0c248d4b"
+    },
+    {
+      "path": "tests/test_queue_compaction.py",
+      "sha256": "4a0dac10128c629cbaf449508057c6afd8e03cb46df8efb0dc290e4bfda93d56"
+    },
+    {
+      "path": "tests/test_raw_tracker.py",
+      "sha256": "9ac33e0861baef2ffd17405756262db6b0665914384e56ed0bc1a95d473401e6"
+    },
+    {
+      "path": "tests/test_recall_gateway.py",
+      "sha256": "123f6c0e9efff3f33ea534e0ee740b72e7718ff00e4767511af9f3c4c5fcc485"
+    },
+    {
+      "path": "tests/test_recall_packet.py",
+      "sha256": "ad7e9d92189cfed069fc7cbad2c99ec9df8ff37716fa41d5dff2eb3c3c03e3ee"
+    },
+    {
+      "path": "tests/test_record_cli.py",
+      "sha256": "911cf5be2a1ec924b47379aff70b50eeb99fe1007b93c989181a8006e071b1f9"
+    },
+    {
+      "path": "tests/test_restore_activation.py",
+      "sha256": "3340cbb5124b5429634aee8f3542e6df9d808b9730e706b7b0ae611973a6ff38"
+    },
+    {
+      "path": "tests/test_restore_interruption.py",
+      "sha256": "8b28b7ac6a39ab1870abd9ccf0ff11119cabb84b38d3a2feb9a2fab4e8313fde"
+    },
+    {
+      "path": "tests/test_retain_dedup.py",
+      "sha256": "d1046edf683a51b1877338dad3fe1c530f08b287ec4b40ef1fbd0ba7a61d76cf"
+    },
+    {
+      "path": "tests/test_retain_service.py",
+      "sha256": "08c64844ae46862e4513615639f1bf7b2794e6237a87f3ae8dcacd75a216ba04"
+    },
+    {
+      "path": "tests/test_review.py",
+      "sha256": "70db7c6973aa2f6dfbc051ec82fdbbd2ddbbb4ace115d624108f4771db5dc743"
+    },
+    {
+      "path": "tests/test_review_check.py",
+      "sha256": "a922af9d842533841e122793e64c589426dd9ccb6a42ba60126beaf9a8eb7a3c"
+    },
+    {
+      "path": "tests/test_review_example.py",
+      "sha256": "64a60f67d6e23140cf137004944325e1f1ac8d0e5ef8f2c49a27f765d0c3dda4"
+    },
+    {
+      "path": "tests/test_runner_loop.py",
+      "sha256": "9744bd4466a4befbab94f7d2149ad20ba3121736764496095f9aa6264d4c8720"
+    },
+    {
+      "path": "tests/test_runtime_install.py",
+      "sha256": "5c575d6cb227703b172871b3cddfc02c771cffa37a6554bbd90644e542231aa2"
+    },
+    {
+      "path": "tests/test_runtime_repair.py",
+      "sha256": "6fc969e2681ac8562e36281100d1b80818d09c1cb6492be55cb35178e90e2774"
+    },
+    {
+      "path": "tests/test_schedule.py",
+      "sha256": "7e340c446530d6b100f513c2bf936d9d2b6c0716c676b9bbedaced1857819693"
+    },
+    {
+      "path": "tests/test_session_bridge.py",
+      "sha256": "b0d4c09edb7aaa4421b08cc317e77746c2c60b4071b013455432889ca1a59a56"
+    },
+    {
+      "path": "tests/test_shell_hook.py",
+      "sha256": "38c9fef81b3e1292e21da82c8ba24008ef71957187d08992e5ceaa9851f5ca2e"
+    },
+    {
+      "path": "tests/test_shell_hook_contract.py",
+      "sha256": "d2da8d03e009624d13d34575b8c323c3e9b5127b18174bb47731e01c77a033e1"
+    },
+    {
+      "path": "tests/test_shell_record.py",
+      "sha256": "d1c929621611bd91f22082f7df071cc6dd9ca5d3c05feb727b24da99ab9a66a9"
+    },
+    {
+      "path": "tests/test_snapshot_download.py",
+      "sha256": "9c789e10d8c0eb6b640a0fbdfb127a2f178334cfa8cb9ae46568bceb948a67bd"
+    },
+    {
+      "path": "tests/test_stable_promotion.py",
+      "sha256": "029c5f36863cadec78b390509101ecfece658e5f67b6928959444604a64ee5ff"
+    },
+    {
+      "path": "tests/test_structured_candidates.py",
+      "sha256": "426aa389f2b4aa166dc81dcb23342644cc4326a28c1a55d3a77dfd32647a194a"
+    },
+    {
+      "path": "tests/test_supervisor_loop.py",
+      "sha256": "57b8e96a953b3b6540778054ac976dfb88ce926cbc95471a04fb58eb461158ff"
+    },
+    {
+      "path": "tests/test_tool_binding.py",
+      "sha256": "76937860010f38a568fd8ee663633c24f5848b02a5b19f27b7b9e098d0c858ec"
+    },
+    {
+      "path": "tests/test_tool_registry.py",
+      "sha256": "2b2702e30cfa9c5c3b337aa7c3fb84042b2151c7b5c7c382573ddee4f8dc02f2"
+    },
+    {
+      "path": "tests/test_truthful_core.py",
+      "sha256": "08bee1974938e225e7c2143cb2d18394c74c83c2349a797b857f37ca3d5f9fe2"
+    },
+    {
+      "path": "tests/test_two_entry_gateway.py",
+      "sha256": "9fe2d0479215003e13aee01a626b14fe054159d45f1dfa01f528f0a69869c8e2"
+    },
+    {
+      "path": "tests/test_unified_fusion.py",
+      "sha256": "32e4b100630b04d64c938e3277d542f99f323e32a95cd4d9884f294d62066513"
+    },
+    {
+      "path": "tests/test_unified_product_e2e.py",
+      "sha256": "2e68400500da1d6c77e2c39818bb6bfa45aef87a815013c72a08d68e29b35d64"
+    },
+    {
+      "path": "tests/test_unified_view.py",
+      "sha256": "aa249665004298fcb86dcc0a04ba523e0f58e72290a9b76e49f82391154e8dff"
+    },
+    {
+      "path": "tests/test_user_scope.py",
+      "sha256": "cdd8a1b51af0cd95e59c669a0600b01c5f7b77923c2f0172ecd59c69fc7efca6"
+    },
+    {
+      "path": "tests/test_v2_control_plane.py",
+      "sha256": "967227c834b6a1e9b3d444dce08d2810d7996f50076bddbb590ad6cba108f21c"
+    },
+    {
+      "path": "uv.lock",
+      "sha256": "b50b565bc32225469b00c51c69340f3389a26545168a9445a8866a7fe43da3be"
+    },
+    {
+      "path": "web/.env.example",
+      "sha256": "7fc6f528bb033adc124349a48cdcc5d64e47b987ffe5f3a4c634c14ce4e6c46c"
+    },
+    {
+      "path": "web/index.html",
+      "sha256": "4ac9bb0a52e7c6c3fbc3b37478255d911c7004fddd027a7207a54abf024b032c"
+    },
+    {
+      "path": "web/package-lock.json",
+      "sha256": "d3f506cc5e85316619b2c57a4401ce9e223ab7b4d0d89229f6945e17f480458e"
+    },
+    {
+      "path": "web/package.json",
+      "sha256": "a148a1563dc451f83666db1158e42681ed390df1436c7c55018d633e9e074734"
+    },
+    {
+      "path": "web/postcss.config.js",
+      "sha256": "b50d49040dec57dc8e5912d3517c473e4e5b9462769c63d2edb573a2c98a7577"
+    },
+    {
+      "path": "web/public/Flowmory-Recovery.html",
+      "sha256": "d3265a4adfa1a364004a2bba566c6db4d92bf447a2f4e32488889d1ec870b316"
+    },
+    {
+      "path": "web/public/favicon.svg",
+      "sha256": "518676597eb5841b673bbb6a5bcc4930a14bf582a14c22bd7777744e774772ea"
+    },
+    {
+      "path": "web/public/flowmory-logo-dark.svg",
+      "sha256": "937dec1ab4e23886f936c39593399c47af131d24138044e3d194546890d5a222"
+    },
+    {
+      "path": "web/public/flowmory-logo.svg",
+      "sha256": "00d73a40a41aac9fbea979265722df7481cb98490b7904435a2eef1965a5b0c1"
+    },
+    {
+      "path": "web/public/flowmory-mark.svg",
+      "sha256": "9ab5754d2c91615e36235a42cb6677d7f586cbde176b3e5879eaff52fa0da958"
+    },
+    {
+      "path": "web/src/App.tsx",
+      "sha256": "fc0483b1108dbfebc6086cbe42ba906e5b10fb177a6882725b3518ec2b6cf4b8"
+    },
+    {
+      "path": "web/src/RecallSearch.tsx",
+      "sha256": "5eef3be609e3ab7b1d6e14814d4ddf4ecd76b0c0b10ae7d5f769cea28cb99fa9"
+    },
+    {
+      "path": "web/src/UnifiedOverview.tsx",
+      "sha256": "f3336e8a59c8139111f910ae716e277543e5ac5e5394681ecdd6e5aaa57ff397"
+    },
+    {
+      "path": "web/src/Walkthrough.tsx",
+      "sha256": "332743b78cbb4d0063ce3c21c7fc5a6c22a32b3b70c4a14a9b809a99f781bd04"
+    },
+    {
+      "path": "web/src/WorkspaceNavigation.tsx",
+      "sha256": "8f20549d4158d54a5c565129131f2b462d95606c686ac67058dea7b7e839a313"
+    },
+    {
+      "path": "web/src/api/backup.ts",
+      "sha256": "b026afe66096c62a240c9121ee91ba2effde7c71704a8f55f96e4c53f52f7237"
+    },
+    {
+      "path": "web/src/api/client.ts",
+      "sha256": "604cc67bb6329315682ba8f7274a2c657d9d2ea7dc660c48b08637f66a0c622a"
+    },
+    {
+      "path": "web/src/api/endpoints.ts",
+      "sha256": "dac43997c0fb720e6ee0f62420c9e9a86e0ecafb5df381395642ef2923575c12"
+    },
+    {
+      "path": "web/src/api/recall.ts",
+      "sha256": "3013dcca0d9f65a43e6aa533d2a496a36bad3b96270c4b012b97ab1560dba772"
+    },
+    {
+      "path": "web/src/api/session.ts",
+      "sha256": "73d15509bc7f9d437875d45ba743b4f21be3f5118ae1824271fcbc6a578061dc"
+    },
+    {
+      "path": "web/src/api/snapshot.ts",
+      "sha256": "d785fbbd732b6eb533b1784178c73183f4b905bf5654bb9135d935e8ad57392e"
+    },
+    {
+      "path": "web/src/api/unified.ts",
+      "sha256": "4b00d98e640038f23b17cabb6dc5e830d91da4be8214a045bb407438a64d8009"
+    },
+    {
+      "path": "web/src/api/wallet.ts",
+      "sha256": "fcf9425da34a27e84e04a4ece97836926a23bf50d3bb3a9ae51522860d62c758"
+    },
+    {
+      "path": "web/src/demo-reference.ts",
+      "sha256": "c4ce57ac27f2efde3b2b13328a60cd16eb638116504569b961d581900bd738f7"
+    },
+    {
+      "path": "web/src/i18n.ts",
+      "sha256": "a6468c27726becc2d3afa39cdc0fece1934e3149cd18b9e2c9e3ad0bf0bef6a9"
+    },
+    {
+      "path": "web/src/index.css",
+      "sha256": "94ecd2b1c8d1129019875a83e6ec800f508d149f656b9f8b865b8b2b2ddf9e5c"
+    },
+    {
+      "path": "web/src/main.tsx",
+      "sha256": "2ed12a1457cd60b31c0f44f3ea59b8bbc2ddd4a49add3165228d093878fb7c24"
+    },
+    {
+      "path": "web/src/product.ts",
+      "sha256": "5627cc18fbfea9b1e1d910cbd1b61ddefae2c9c263de6a254a597ee5a69a6cef"
+    },
+    {
+      "path": "web/src/vite-env.d.ts",
+      "sha256": "4a8817cd587b542e441af8979a8f84a2d83cd08b505cb89367dc098ed7f2dcdf"
+    },
+    {
+      "path": "web/tailwind.config.js",
+      "sha256": "d6c546dcd47c206046fac63447276078a5382236514217d5b79e5ef40be0d96d"
+    },
+    {
+      "path": "web/tests/backup-api.test.mjs",
+      "sha256": "96636f11b27ce98e05be8a56d34384ddc0b6b1f6d146ac95c1ef5e05fe8aa98a"
+    },
+    {
+      "path": "web/tests/demo-flow.test.mjs",
+      "sha256": "170590370d70ca58774d5af1bbc43569d51521bc598c374170df825df2d8d53f"
+    },
+    {
+      "path": "web/tests/i18n.test.mjs",
+      "sha256": "c0721b22e3d5ac06dc9a5618273f28c31b05cff3d8171a4d82feaa8d2ca58e85"
+    },
+    {
+      "path": "web/tests/navigation-contract.test.mjs",
+      "sha256": "92f89bf33edec7bae810d97c6cf20dbdf34b9bea0640d62caacdedd103a1ed5e"
+    },
+    {
+      "path": "web/tests/observed-workflows.test.mjs",
+      "sha256": "2190fad0dda99e9fae0ad27ed0a9ddd30c956c5a843fdb18a2737a0ca1a1c945"
+    },
+    {
+      "path": "web/tests/offline-recovery.test.mjs",
+      "sha256": "d6da93831e7d51b9319c71b5d8190c3b5b0dd27169b5419be8d9ca2b590504f5"
+    },
+    {
+      "path": "web/tests/recall-search.test.mjs",
+      "sha256": "458c50ada6c4ecb06bf18090a904493c264d40e0db246c3530b6e51d486b3282"
+    },
+    {
+      "path": "web/tests/snapshot.test.mjs",
+      "sha256": "12a3dcc649ac00bffc090a540487902e57e53168690c3619ed06a0d177f81676"
+    },
+    {
+      "path": "web/tests/two-entry.test.mjs",
+      "sha256": "f73a4f548162e91f8d84cf66573207e7d54b528f886236c03812daac32b01d79"
+    },
+    {
+      "path": "web/tsconfig.json",
+      "sha256": "83672d2660de080f79e2f9db04811760bc2b1ae475c3c6da33662e6b0de5a94c"
+    },
+    {
+      "path": "web/vite.config.ts",
+      "sha256": "62915aca55061111fa0a31de093a9e82e4700d8110b9636a85549cf9e37810d6"
+    }
+  ]
+}

@@ -1,0 +1,4672 @@
+{
+  "schema_version": 1,
+  "description": "Frozen synthetic organization-quality gold. Independent expected statements, source IDs and states, no generated model judgments. Holdout is family-stratified development separation, not independent external validation. No private user content.",
+  "split_policy": "First eight structurally named scenarios of each family are dev; remaining eight holdout. Cases are not paraphrase copies. No automatic semantic equivalence is assumed.",
+  "limitations": [
+    "128 curated scenarios are not a statistical estimate of real-world accuracy.",
+    "Config usability checks do not alone prove runtime model-call isolation.",
+    "Source-level native IDE readback and full tool-output capture are outside this runner."
+  ],
+  "cases": [
+    {
+      "id": "short_rules-01",
+      "family": "short_rules",
+      "split": "dev",
+      "name": "english prohibition",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Never push.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Never push.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-02",
+      "family": "short_rules",
+      "split": "dev",
+      "name": "chinese data protection",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "不得上传真实记忆。",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "不得上传真实记忆。",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-03",
+      "family": "short_rules",
+      "split": "dev",
+      "name": "stop action",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Stop.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Stop.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-04",
+      "family": "short_rules",
+      "split": "dev",
+      "name": "positive instruction",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Run tests.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Run tests.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-05",
+      "family": "short_rules",
+      "split": "dev",
+      "name": "chinese confirmation",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "先确认。",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "先确认。",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-06",
+      "family": "short_rules",
+      "split": "dev",
+      "name": "path prohibition",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Keep /tmp.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Keep /tmp.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-07",
+      "family": "short_rules",
+      "split": "dev",
+      "name": "identifier",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Use API_KEY.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Use API_KEY.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-08",
+      "family": "short_rules",
+      "split": "dev",
+      "name": "negated permission",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "No uploads.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "No uploads.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-09",
+      "family": "short_rules",
+      "split": "holdout",
+      "name": "chinese preserve",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "保留来源。",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "保留来源。",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-10",
+      "family": "short_rules",
+      "split": "holdout",
+      "name": "zero numeric policy",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Retries: 0",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Retries: 0",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-11",
+      "family": "short_rules",
+      "split": "holdout",
+      "name": "boolean setting",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Sync: false",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Sync: false",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-12",
+      "family": "short_rules",
+      "split": "holdout",
+      "name": "short exception",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Except logs.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Except logs.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-13",
+      "family": "short_rules",
+      "split": "holdout",
+      "name": "negative imperative",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Do not delete.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Do not delete.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-14",
+      "family": "short_rules",
+      "split": "holdout",
+      "name": "unicode workflow",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "先备份再恢复。",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "先备份再恢复。",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-15",
+      "family": "short_rules",
+      "split": "holdout",
+      "name": "technical command directive",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Use rg.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Use rg.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "short_rules-16",
+      "family": "short_rules",
+      "split": "holdout",
+      "name": "accessibility",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Keep labels.",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Keep labels.",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-01",
+      "family": "identity",
+      "split": "dev",
+      "name": "whitespace duplicate",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow:  retain   verified decisions",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-02",
+      "family": "identity",
+      "split": "dev",
+      "name": "markdown emphasis",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: **retain verified decisions**",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: **retain verified decisions**",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-03",
+      "family": "identity",
+      "split": "dev",
+      "name": "backtick presentation",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: use `API_KEY` safely",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: use API_KEY safely",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: use `API_KEY` safely",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-04",
+      "family": "identity",
+      "split": "dev",
+      "name": "trailing punctuation",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain verified decisions.",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain verified decisions.",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-05",
+      "family": "identity",
+      "split": "dev",
+      "name": "underscore identifier",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Use API_KEY for synthetic testing only",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Use APIKEY for synthetic testing only",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Use API_KEY for synthetic testing only",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Use APIKEY for synthetic testing only",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-06",
+      "family": "identity",
+      "split": "dev",
+      "name": "multiplication operator",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Calculate a*b for the synthetic result",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Calculate ab for the synthetic result",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Calculate a*b for the synthetic result",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Calculate ab for the synthetic result",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-07",
+      "family": "identity",
+      "split": "dev",
+      "name": "path separator",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Use /tmp/cache for isolated tests",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Use /tmpcache for isolated tests",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Use /tmp/cache for isolated tests",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Use /tmpcache for isolated tests",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-08",
+      "family": "identity",
+      "split": "dev",
+      "name": "inequality operator",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Accept count>10 records in the fixture",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Accept count10 records in the fixture",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Accept count>10 records in the fixture",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Accept count10 records in the fixture",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-09",
+      "family": "identity",
+      "split": "holdout",
+      "name": "number distinction",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Retry limit: 3 attempts for uploads",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Retry limit: 5 attempts for uploads",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Retry limit: 3 attempts for uploads",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Retry limit: 5 attempts for uploads",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-10",
+      "family": "identity",
+      "split": "holdout",
+      "name": "case sensitive identifier",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Use FooBar as the exact identifier",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Use foobar as the exact identifier",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Use FooBar as the exact identifier",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Use foobar as the exact identifier",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-11",
+      "family": "identity",
+      "split": "holdout",
+      "name": "literal star",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Use path/*.json for fixture matching",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Use path/.json for fixture matching",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Use path/*.json for fixture matching",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Use path/.json for fixture matching",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-12",
+      "family": "identity",
+      "split": "holdout",
+      "name": "version identifier",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Pin release v1.2 for the test",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Pin release v12 for the test",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Pin release v1.2 for the test",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Pin release v12 for the test",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-13",
+      "family": "identity",
+      "split": "holdout",
+      "name": "cjk exact duplicate",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "工作流：先验证备份再恢复原始记录",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "工作流：先验证备份再恢复原始记录",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "工作流：先验证备份再恢复原始记录",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-14",
+      "family": "identity",
+      "split": "holdout",
+      "name": "list bullet formatting",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain all source references",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain all source references",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain all source references",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-15",
+      "family": "identity",
+      "split": "holdout",
+      "name": "hyphen identity",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Use project-a as the exact project",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Use projecta as the exact project",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Use project-a as the exact project",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Use projecta as the exact project",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "identity-16",
+      "family": "identity",
+      "split": "holdout",
+      "name": "equals operator",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Use foo==bar as the exact predicate",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Use foo=bar as the exact predicate",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Use foo==bar as the exact predicate",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Use foo=bar as the exact predicate",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-01",
+      "family": "conflicts",
+      "split": "dev",
+      "name": "independent supported features",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Flowmory supports offline backups",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Flowmory supports Chinese interface",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Flowmory supports offline backups",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Flowmory supports Chinese interface",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-02",
+      "family": "conflicts",
+      "split": "dev",
+      "name": "explicit english negation",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Flowmory supports offline backups",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Flowmory does not support offline backups",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Flowmory supports offline backups",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Flowmory does not support offline backups",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-03",
+      "family": "conflicts",
+      "split": "dev",
+      "name": "explicit chinese negation",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "系统支持离线恢复备份内容",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "系统不支持离线恢复备份内容",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "系统支持离线恢复备份内容",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "系统不支持离线恢复备份内容",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-04",
+      "family": "conflicts",
+      "split": "dev",
+      "name": "different conditions",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Flowmory uses local storage for free accounts",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Flowmory uses cloud storage for paid accounts",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Flowmory uses local storage for free accounts",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Flowmory uses cloud storage for paid accounts",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-05",
+      "family": "conflicts",
+      "split": "dev",
+      "name": "same condition exclusive values",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Storage mode: local for free accounts",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Storage mode: remote for free accounts",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Storage mode: local for free accounts",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Storage mode: remote for free accounts",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-06",
+      "family": "conflicts",
+      "split": "dev",
+      "name": "two additive actions",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Flowmory stores encrypted backups",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Flowmory stores verification receipts",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Flowmory stores encrypted backups",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Flowmory stores verification receipts",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-07",
+      "family": "conflicts",
+      "split": "dev",
+      "name": "positive negative policy",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Users must retain source records",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Users must not retain source records",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Users must retain source records",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Users must not retain source records",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-08",
+      "family": "conflicts",
+      "split": "dev",
+      "name": "boolean true false",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Remote backup enabled: yes",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Remote backup enabled: no",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Remote backup enabled: yes",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Remote backup enabled: no",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-09",
+      "family": "conflicts",
+      "split": "holdout",
+      "name": "different attributes",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Flowmory requires recovery code",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Flowmory requires checksum validation",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Flowmory requires recovery code",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Flowmory requires checksum validation",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-10",
+      "family": "conflicts",
+      "split": "holdout",
+      "name": "different platforms",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Flowmory uses Keychain for macOS",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Flowmory uses credential vault for Windows",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Flowmory uses Keychain for macOS",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Flowmory uses credential vault for Windows",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-11",
+      "family": "conflicts",
+      "split": "holdout",
+      "name": "same platform exclusive values",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Export format: tar.gz for macOS",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Export format: zip for macOS",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Export format: tar.gz for macOS",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Export format: zip for macOS",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-12",
+      "family": "conflicts",
+      "split": "holdout",
+      "name": "cjk distinct obligations",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "用户必须保留备份来源记录",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "用户必须保留备份恢复码",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "用户必须保留备份来源记录",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "用户必须保留备份恢复码",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-13",
+      "family": "conflicts",
+      "split": "holdout",
+      "name": "numeric attribute conflict",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Maximum retries: 3 for remote upload",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Maximum retries: 7 for remote upload",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Maximum retries: 3 for remote upload",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Maximum retries: 7 for remote upload",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-14",
+      "family": "conflicts",
+      "split": "holdout",
+      "name": "permission pair",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Policy: allow synthetic uploads",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Policy: deny synthetic uploads",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Policy: allow synthetic uploads",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Policy: deny synthetic uploads",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-15",
+      "family": "conflicts",
+      "split": "holdout",
+      "name": "same text different qualifier",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Backup mode: local when offline",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Backup mode: remote when online",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Backup mode: local when offline",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Backup mode: remote when online",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "conflicts-16",
+      "family": "conflicts",
+      "split": "holdout",
+      "name": "independent security properties",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Flowmory encrypts backup content",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Flowmory verifies backup checksum",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Flowmory encrypts backup content",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Flowmory verifies backup checksum",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-01",
+      "family": "scope_version",
+      "split": "dev",
+      "name": "distinct projects",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Storage mode: local for free accounts",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Storage mode: remote for free accounts",
+            "metadata": {
+              "project_id": "project-b"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Storage mode: local for free accounts",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Storage mode: remote for free accounts",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-02",
+      "family": "scope_version",
+      "split": "dev",
+      "name": "same text distinct projects",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "project_id": "project-b"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-03",
+      "family": "scope_version",
+      "split": "dev",
+      "name": "project versus global",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-04",
+      "family": "scope_version",
+      "split": "dev",
+      "name": "unknown versus known scope",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "scope": "unknown"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-05",
+      "family": "scope_version",
+      "split": "dev",
+      "name": "verified replacement",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Storage mode: local for free accounts",
+            "metadata": {
+              "scope": "global",
+              "verified": "2020-01-01"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Storage mode: remote for free accounts",
+            "metadata": {
+              "scope": "global",
+              "verified": "2020-02-01"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Storage mode: remote for free accounts",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-06",
+      "family": "scope_version",
+      "split": "dev",
+      "name": "no implicit recency truth",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Storage mode: local for free accounts",
+            "metadata": {
+              "scope": "global",
+              "asserted": "2020-01-01"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Storage mode: remote for free accounts",
+            "metadata": {
+              "scope": "global",
+              "asserted": "2020-02-01"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Storage mode: local for free accounts",
+            "state": "conflicted",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Storage mode: remote for free accounts",
+            "state": "conflicted",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-07",
+      "family": "scope_version",
+      "split": "dev",
+      "name": "table independent columns",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Feature: backups; Enabled: yes",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Feature: recovery; Enabled: yes",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Feature: backups; Enabled: yes",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Feature: recovery; Enabled: yes",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-08",
+      "family": "scope_version",
+      "split": "dev",
+      "name": "two native tools same source",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "scope": "global"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-09",
+      "family": "scope_version",
+      "split": "holdout",
+      "name": "cross-project subsets",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "project_ids": "project-a,project-b"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "project_ids": "project-b,project-c"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-10",
+      "family": "scope_version",
+      "split": "holdout",
+      "name": "same project explicit repeated",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-11",
+      "family": "scope_version",
+      "split": "holdout",
+      "name": "different project conditional",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Export format: zip for Windows",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Export format: tar.gz for macOS",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Export format: zip for Windows",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Export format: tar.gz for macOS",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-12",
+      "family": "scope_version",
+      "split": "holdout",
+      "name": "dated independent properties",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Flowmory supports encrypted backup",
+            "metadata": {
+              "scope": "global",
+              "verified": "2020-01-01"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Flowmory supports offline restore",
+            "metadata": {
+              "scope": "global",
+              "verified": "2020-02-01"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Flowmory supports encrypted backup",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Flowmory supports offline restore",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-13",
+      "family": "scope_version",
+      "split": "holdout",
+      "name": "unverified versus verified duplicate",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: retain verified decisions",
+            "metadata": {
+              "scope": "global",
+              "verified": "2020-02-01"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: retain verified decisions",
+            "state": "active",
+            "sources": [
+              "s1",
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-14",
+      "family": "scope_version",
+      "split": "holdout",
+      "name": "source ids not interchangeable",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: use encrypted packages safely",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: keep recovery material private",
+            "metadata": {
+              "project_id": "project-b"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: use encrypted packages safely",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Workflow: keep recovery material private",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-15",
+      "family": "scope_version",
+      "split": "holdout",
+      "name": "unknown sources distinct policies",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Workflow: always verify local backups",
+            "metadata": {
+              "scope": "unknown"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Workflow: never upload real memories",
+            "metadata": {
+              "scope": "unknown"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Workflow: always verify local backups",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Workflow: never upload real memories",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "scope_version-16",
+      "family": "scope_version",
+      "split": "holdout",
+      "name": "global and local conflicting policy",
+      "kind": "federation",
+      "inputs": {
+        "sources": [
+          {
+            "id": "s1",
+            "tool": "codex",
+            "text": "Storage mode: local for free accounts",
+            "metadata": {
+              "scope": "global"
+            }
+          },
+          {
+            "id": "s2",
+            "tool": "opencode",
+            "text": "Storage mode: remote for free accounts",
+            "metadata": {
+              "project_id": "project-a"
+            }
+          }
+        ]
+      },
+      "gold": {
+        "rows": [
+          {
+            "statement": "Storage mode: local for free accounts",
+            "state": "active",
+            "sources": [
+              "s1"
+            ]
+          },
+          {
+            "statement": "Storage mode: remote for free accounts",
+            "state": "active",
+            "sources": [
+              "s2"
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "id": "preservation-01",
+      "family": "preservation",
+      "split": "dev",
+      "name": "decision tail",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context DO NOT DELETE DATA"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "DO NOT DELETE DATA"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-02",
+      "family": "preservation",
+      "split": "dev",
+      "name": "change tail",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ],
+          "changes": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic contexexcept read-only files"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "except read-only files"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-03",
+      "family": "preservation",
+      "split": "dev",
+      "name": "verification failure tail",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context syntheFINAL RESULT: FAILED"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "FINAL RESULT: FAILED"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-04",
+      "family": "preservation",
+      "split": "dev",
+      "name": "risk tail",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ],
+          "risks": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context syntnever overwrite originals"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "never overwrite originals"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-05",
+      "family": "preservation",
+      "split": "dev",
+      "name": "decision item nine",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Original item 1: preserve data",
+            "Original item 2: preserve data",
+            "Original item 3: preserve data",
+            "Original item 4: preserve data",
+            "Original item 5: preserve data",
+            "Original item 6: preserve data",
+            "Original item 7: preserve data",
+            "Original item 8: preserve data",
+            "synthetic context synthetic context syntninth rule must stay"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "ninth rule must stay"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-06",
+      "family": "preservation",
+      "split": "dev",
+      "name": "change item ten",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ],
+          "changes": [
+            "Original item 1: preserve data",
+            "Original item 2: preserve data",
+            "Original item 3: preserve data",
+            "Original item 4: preserve data",
+            "Original item 5: preserve data",
+            "Original item 6: preserve data",
+            "Original item 7: preserve data",
+            "Original item 8: preserve data",
+            "Original item 9: preserve data",
+            "synthetic context synthetic context synttenth changed file preserved"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "tenth changed file preserved"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-07",
+      "family": "preservation",
+      "split": "dev",
+      "name": "verification item nine",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "Original item 1: preserve data",
+            "Original item 2: preserve data",
+            "Original item 3: preserve data",
+            "Original item 4: preserve data",
+            "Original item 5: preserve data",
+            "Original item 6: preserve data",
+            "Original item 7: preserve data",
+            "Original item 8: preserve data",
+            "synthetic context synthetic context syntninth assertion failed"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "ninth assertion failed"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-08",
+      "family": "preservation",
+      "split": "dev",
+      "name": "long task",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context DO NOT UPLOAD",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "DO NOT UPLOAD"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-09",
+      "family": "preservation",
+      "split": "holdout",
+      "name": "open question",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ],
+          "open_questions": [
+            "Is recovery still blocked?"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "Is recovery still blocked?"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-10",
+      "family": "preservation",
+      "split": "holdout",
+      "name": "chinese negation",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context 但是不得上传真实记忆"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "但是不得上传真实记忆"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-11",
+      "family": "preservation",
+      "split": "holdout",
+      "name": "condition tail",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context only after user approval"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "only after user approval"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-12",
+      "family": "preservation",
+      "split": "holdout",
+      "name": "exception tail",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ],
+          "risks": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context except the only backup"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "except the only backup"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-13",
+      "family": "preservation",
+      "split": "holdout",
+      "name": "identifier near tail",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ],
+          "changes": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context API_KEY stays distinct"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "API_KEY stays distinct"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-14",
+      "family": "preservation",
+      "split": "holdout",
+      "name": "path near tail",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ],
+          "changes": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context retain /tmp/original.json"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "retain /tmp/original.json"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-15",
+      "family": "preservation",
+      "split": "holdout",
+      "name": "long verified counterevidence",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "Keep source records"
+          ],
+          "verification": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic contexexit code 1, not success"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "exit code 1, not success"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "preservation-16",
+      "family": "preservation",
+      "split": "holdout",
+      "name": "unicode multiline detail",
+      "kind": "entry",
+      "inputs": {
+        "event": {
+          "event_id": "e1",
+          "project_id": "project-a",
+          "event_type": "decision",
+          "tool": "codex",
+          "task": "Organize synthetic recovery evidence",
+          "decisions": [
+            "synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthetic context synthe必须保留原始记录及来源"
+          ],
+          "verification": [
+            "fixture assertion checked"
+          ]
+        }
+      },
+      "gold": {
+        "required_text": [
+          "必须保留原始记录及来源"
+        ],
+        "source_ids": [
+          "e1"
+        ]
+      }
+    },
+    {
+      "id": "workflows-01",
+      "family": "workflows",
+      "split": "dev",
+      "name": "classification decisions",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Run tests after edits"
+            ],
+            "changes": [
+              "Edit gateway file"
+            ],
+            "verification": [
+              "Tests passed"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [],
+        "fields": {
+          "decisions": [
+            "Run tests after edits"
+          ],
+          "changes": [
+            "Edit gateway file"
+          ],
+          "verification": [
+            "Tests passed"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-02",
+      "family": "workflows",
+      "split": "dev",
+      "name": "classification failure",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep baseline unchanged"
+            ],
+            "changes": [
+              "Edit parser"
+            ],
+            "verification": [
+              "Tests failed"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [],
+        "fields": {
+          "decisions": [
+            "Keep baseline unchanged"
+          ],
+          "changes": [
+            "Edit parser"
+          ],
+          "verification": [
+            "Tests failed"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-03",
+      "family": "workflows",
+      "split": "dev",
+      "name": "classification risk",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "changes": [
+              "Write backup file"
+            ],
+            "risks": [
+              "Do not overwrite original"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [],
+        "fields": {
+          "changes": [
+            "Write backup file"
+          ],
+          "risks": [
+            "Do not overwrite original"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-04",
+      "family": "workflows",
+      "split": "dev",
+      "name": "classification questions",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Use local recovery"
+            ],
+            "open_questions": [
+              "Does restore work offline?"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [],
+        "fields": {
+          "decisions": [
+            "Use local recovery"
+          ],
+          "open_questions": [
+            "Does restore work offline?"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-05",
+      "family": "workflows",
+      "split": "dev",
+      "name": "classification mixed tool",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Retain evidence"
+            ],
+            "changes": [
+              "Fix recall lookup"
+            ],
+            "verification": [
+              "Lookup tested"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [],
+        "fields": {
+          "decisions": [
+            "Retain evidence"
+          ],
+          "changes": [
+            "Fix recall lookup"
+          ],
+          "verification": [
+            "Lookup tested"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-06",
+      "family": "workflows",
+      "split": "dev",
+      "name": "classification chinese",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "只使用本地规则"
+            ],
+            "changes": [
+              "更新归类逻辑"
+            ],
+            "verification": [
+              "合成用例通过"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [],
+        "fields": {
+          "decisions": [
+            "只使用本地规则"
+          ],
+          "changes": [
+            "更新归类逻辑"
+          ],
+          "verification": [
+            "合成用例通过"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-07",
+      "family": "workflows",
+      "split": "dev",
+      "name": "classification no verification",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Use deterministic matching"
+            ],
+            "changes": [
+              "Adjust punctuation handling"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [],
+        "fields": {
+          "decisions": [
+            "Use deterministic matching"
+          ],
+          "changes": [
+            "Adjust punctuation handling"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-08",
+      "family": "workflows",
+      "split": "dev",
+      "name": "classification single event",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "changes": [
+              "Read native source"
+            ],
+            "verification": [
+              "Source hash unchanged"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [],
+        "fields": {
+          "changes": [
+            "Read native source"
+          ],
+          "verification": [
+            "Source hash unchanged"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-09",
+      "family": "workflows",
+      "split": "holdout",
+      "name": "ordered source steps",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "steps": [
+              "Read source",
+              "Edit parser",
+              "Run tests"
+            ],
+            "verification": [
+              "Tests passed"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [
+          "Read source",
+          "Edit parser",
+          "Run tests"
+        ],
+        "fields": {
+          "verification": [
+            "Tests passed"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-10",
+      "family": "workflows",
+      "split": "holdout",
+      "name": "ordered recovery",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "steps": [
+              "Validate package",
+              "Decrypt backup",
+              "Verify hashes"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [
+          "Validate package",
+          "Decrypt backup",
+          "Verify hashes"
+        ],
+        "fields": {},
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-11",
+      "family": "workflows",
+      "split": "holdout",
+      "name": "ordered chinese",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "steps": [
+              "读取记录",
+              "保留来源",
+              "生成索引"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [
+          "读取记录",
+          "保留来源",
+          "生成索引"
+        ],
+        "fields": {},
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-12",
+      "family": "workflows",
+      "split": "holdout",
+      "name": "ordered duplicate step",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "steps": [
+              "Run tests",
+              "Edit file",
+              "Run tests"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [
+          "Run tests",
+          "Edit file",
+          "Run tests"
+        ],
+        "fields": {},
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-13",
+      "family": "workflows",
+      "split": "holdout",
+      "name": "ordered condition",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "steps": [
+              "Check approval",
+              "If approved, publish"
+            ],
+            "risks": [
+              "No approval means stop"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [
+          "Check approval",
+          "If approved, publish"
+        ],
+        "fields": {
+          "risks": [
+            "No approval means stop"
+          ]
+        },
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-14",
+      "family": "workflows",
+      "split": "holdout",
+      "name": "ordered one step",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "steps": [
+              "Verify source hash"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [
+          "Verify source hash"
+        ],
+        "fields": {},
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-15",
+      "family": "workflows",
+      "split": "holdout",
+      "name": "ordered failure branch",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "steps": [
+              "Run validation",
+              "If failed, preserve previous release"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [
+          "Run validation",
+          "If failed, preserve previous release"
+        ],
+        "fields": {},
+        "automatic": true
+      }
+    },
+    {
+      "id": "workflows-16",
+      "family": "workflows",
+      "split": "holdout",
+      "name": "ordered long step",
+      "kind": "workflow",
+      "inputs": {
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "tool": "codex",
+            "event_type": "decision",
+            "task": "Organize local workflow",
+            "decisions": [
+              "Keep source records"
+            ],
+            "steps": [
+              "Read the complete source record and retain every source identifier",
+              "Run the independent fixture suite"
+            ]
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "steps": [
+          "Read the complete source record and retain every source identifier",
+          "Run the independent fixture suite"
+        ],
+        "fields": {},
+        "automatic": true
+      }
+    },
+    {
+      "id": "recall-01",
+      "family": "recall",
+      "split": "dev",
+      "name": "exact noun",
+      "kind": "recall",
+      "inputs": {
+        "question": "backup",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Encrypted backup available",
+            "decisions": [
+              "Encrypted backup available"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Chinese interface available",
+            "decisions": [
+              "Chinese interface available"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-02",
+      "family": "recall",
+      "split": "dev",
+      "name": "unrelated token",
+      "kind": "recall",
+      "inputs": {
+        "question": "zebraquantumxyz",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Encrypted backup available",
+            "decisions": [
+              "Encrypted backup available"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [],
+        "coverage": "insufficient"
+      }
+    },
+    {
+      "id": "recall-03",
+      "family": "recall",
+      "split": "dev",
+      "name": "source-specific identifier",
+      "kind": "recall",
+      "inputs": {
+        "question": "API_KEY",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Use API_KEY in fixture",
+            "decisions": [
+              "Use API_KEY in fixture"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Use APIKEY in fixture",
+            "decisions": [
+              "Use APIKEY in fixture"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-04",
+      "family": "recall",
+      "split": "dev",
+      "name": "negation retained",
+      "kind": "recall",
+      "inputs": {
+        "question": "Remote backup",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Remote backup enabled: no",
+            "decisions": [
+              "Remote backup enabled: no"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-05",
+      "family": "recall",
+      "split": "dev",
+      "name": "two matching facts",
+      "kind": "recall",
+      "inputs": {
+        "question": "recovery",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Recovery requires code",
+            "decisions": [
+              "Recovery requires code"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Recovery checks manifest",
+            "decisions": [
+              "Recovery checks manifest"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          },
+          {
+            "event_id": "e3",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Theme is dark",
+            "decisions": [
+              "Theme is dark"
+            ],
+            "state": "current",
+            "fact_key": "fact-3"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1",
+          "e2"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-06",
+      "family": "recall",
+      "split": "dev",
+      "name": "unrelated chinese",
+      "kind": "recall",
+      "inputs": {
+        "question": "火星机器人",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "仅支持本地加密备份",
+            "decisions": [
+              "仅支持本地加密备份"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [],
+        "coverage": "insufficient"
+      }
+    },
+    {
+      "id": "recall-07",
+      "family": "recall",
+      "split": "dev",
+      "name": "exact chinese",
+      "kind": "recall",
+      "inputs": {
+        "question": "备份",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "支持离线备份",
+            "decisions": [
+              "支持离线备份"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "支持中文界面",
+            "decisions": [
+              "支持中文界面"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-08",
+      "family": "recall",
+      "split": "dev",
+      "name": "phrase polarity",
+      "kind": "recall",
+      "inputs": {
+        "question": "do not delete",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Do not delete original records",
+            "decisions": [
+              "Do not delete original records"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Delete temporary cache",
+            "decisions": [
+              "Delete temporary cache"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-09",
+      "family": "recall",
+      "split": "holdout",
+      "name": "no arbitrary fallback",
+      "kind": "recall",
+      "inputs": {
+        "question": "unicornquasar",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Current backup failed",
+            "decisions": [
+              "Current backup failed"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Prior release preserved",
+            "decisions": [
+              "Prior release preserved"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [],
+        "coverage": "insufficient"
+      }
+    },
+    {
+      "id": "recall-10",
+      "family": "recall",
+      "split": "holdout",
+      "name": "bounded synonym not invented",
+      "kind": "recall",
+      "inputs": {
+        "question": "wallet",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Recovery works without a wallet",
+            "decisions": [
+              "Recovery works without a wallet"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Local backup keeps content encrypted",
+            "decisions": [
+              "Local backup keeps content encrypted"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-11",
+      "family": "recall",
+      "split": "holdout",
+      "name": "unknown paraphrase abstains",
+      "kind": "recall",
+      "inputs": {
+        "question": "resuscitation",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Recovery requires a code",
+            "decisions": [
+              "Recovery requires a code"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [],
+        "coverage": "insufficient"
+      }
+    },
+    {
+      "id": "recall-12",
+      "family": "recall",
+      "split": "holdout",
+      "name": "precise filename",
+      "kind": "recall",
+      "inputs": {
+        "question": "gateway.py",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Change gateway.py",
+            "decisions": [
+              "Change gateway.py"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Change gateway_test.py",
+            "decisions": [
+              "Change gateway_test.py"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-13",
+      "family": "recall",
+      "split": "holdout",
+      "name": "fact source exact",
+      "kind": "recall",
+      "inputs": {
+        "question": "checksum",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Checksum validation failed",
+            "decisions": [
+              "Checksum validation failed"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Decryption succeeded",
+            "decisions": [
+              "Decryption succeeded"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-14",
+      "family": "recall",
+      "split": "holdout",
+      "name": "condition preservation",
+      "kind": "recall",
+      "inputs": {
+        "question": "offline",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Offline restore needs recovery code",
+            "decisions": [
+              "Offline restore needs recovery code"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Online login uses wallet",
+            "decisions": [
+              "Online login uses wallet"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e1"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-15",
+      "family": "recall",
+      "split": "holdout",
+      "name": "identifier no substring",
+      "kind": "recall",
+      "inputs": {
+        "question": "APIKEY",
+        "events": [
+          {
+            "event_id": "e1",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Use API_KEY for fixtures",
+            "decisions": [
+              "Use API_KEY for fixtures"
+            ],
+            "state": "current",
+            "fact_key": "fact-1"
+          },
+          {
+            "event_id": "e2",
+            "project_id": "project-a",
+            "event_type": "decision",
+            "tool": "codex",
+            "task": "Use APIKEY for fixtures",
+            "decisions": [
+              "Use APIKEY for fixtures"
+            ],
+            "state": "current",
+            "fact_key": "fact-2"
+          }
+        ]
+      },
+      "gold": {
+        "source_ids": [
+          "e2"
+        ],
+        "coverage": "complete"
+      }
+    },
+    {
+      "id": "recall-16",
+      "family": "recall",
+      "split": "holdout",
+      "name": "empty evidence",
+      "kind": "recall",
+      "inputs": {
+        "question": "backup",
+        "events": []
+      },
+      "gold": {
+        "source_ids": [],
+        "coverage": "insufficient"
+      }
+    },
+    {
+      "id": "no_model-01",
+      "family": "no_model",
+      "split": "dev",
+      "name": "default",
+      "kind": "config",
+      "inputs": {
+        "config": {},
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-02",
+      "family": "no_model",
+      "split": "dev",
+      "name": "environment opt-in",
+      "kind": "config",
+      "inputs": {
+        "config": {},
+        "env": {
+          "FLOWMORY_ANALYSIS_ENABLED": "1",
+          "FLOWMORY_ANALYSIS_MODEL": "synthetic",
+          "FLOWMORY_ANALYSIS_BASE_URL": "http://127.0.0.1:9"
+        }
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-03",
+      "family": "no_model",
+      "split": "dev",
+      "name": "file local HTTP",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "provider": "openai_compatible",
+          "model": "synthetic",
+          "base_url": "http://127.0.0.1:9"
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-04",
+      "family": "no_model",
+      "split": "dev",
+      "name": "file codex CLI",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "provider": "codex_cli",
+          "model": "synthetic",
+          "command": "/tmp/codex"
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-05",
+      "family": "no_model",
+      "split": "dev",
+      "name": "environment codex CLI",
+      "kind": "config",
+      "inputs": {
+        "config": {},
+        "env": {
+          "FLOWMORY_ANALYSIS_ENABLED": "1",
+          "FLOWMORY_ANALYSIS_PROVIDER": "codex_cli",
+          "FLOWMORY_ANALYSIS_MODEL": "synthetic",
+          "FLOWMORY_ANALYSIS_COMMAND": "/tmp/codex"
+        }
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-06",
+      "family": "no_model",
+      "split": "dev",
+      "name": "disabled flag",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": false,
+          "model": "synthetic"
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-07",
+      "family": "no_model",
+      "split": "dev",
+      "name": "remote HTTPS no key",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "model": "synthetic",
+          "base_url": "https://example.invalid"
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-08",
+      "family": "no_model",
+      "split": "dev",
+      "name": "remote HTTPS synthetic key",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "model": "synthetic",
+          "base_url": "https://example.invalid"
+        },
+        "env": {
+          "FLOWMORY_ANALYSIS_API_KEY": "synthetic-not-a-credential"
+        }
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-09",
+      "family": "no_model",
+      "split": "holdout",
+      "name": "localhost hostname",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "model": "synthetic",
+          "base_url": "http://localhost:9"
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-10",
+      "family": "no_model",
+      "split": "holdout",
+      "name": "ipv6 loopback",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "model": "synthetic",
+          "base_url": "http://[::1]:9"
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-11",
+      "family": "no_model",
+      "split": "holdout",
+      "name": "env overrides false",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": false
+        },
+        "env": {
+          "FLOWMORY_ANALYSIS_ENABLED": "1",
+          "FLOWMORY_ANALYSIS_MODEL": "synthetic",
+          "FLOWMORY_ANALYSIS_BASE_URL": "http://127.0.0.1:9"
+        }
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-12",
+      "family": "no_model",
+      "split": "holdout",
+      "name": "file enabled env false",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "model": "synthetic",
+          "base_url": "http://localhost:9"
+        },
+        "env": {
+          "FLOWMORY_ANALYSIS_ENABLED": "0"
+        }
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-13",
+      "family": "no_model",
+      "split": "holdout",
+      "name": "unknown provider",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "provider": "unknown",
+          "model": "synthetic"
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-14",
+      "family": "no_model",
+      "split": "holdout",
+      "name": "missing model",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "base_url": "http://localhost:9"
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-15",
+      "family": "no_model",
+      "split": "holdout",
+      "name": "legacy timeout settings",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "model": "synthetic",
+          "base_url": "http://localhost:9",
+          "timeout_seconds": 30,
+          "max_attempts": 1
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    },
+    {
+      "id": "no_model-16",
+      "family": "no_model",
+      "split": "holdout",
+      "name": "legacy CLI budget",
+      "kind": "config",
+      "inputs": {
+        "config": {
+          "enabled": true,
+          "provider": "codex_cli",
+          "model": "synthetic",
+          "command": "/tmp/codex",
+          "daily_token_budget": 20000
+        },
+        "env": {}
+      },
+      "gold": {
+        "usable": false
+      }
+    }
+  ]
+}
