@@ -7,15 +7,17 @@ import os
 import secrets
 import threading
 import time
+from contextlib import contextmanager
 from http import HTTPStatus
 from pathlib import Path
-from typing import Any
+from typing import Any, Iterator
 
+from flowmory import key_store
 from flowmory.gateway import ApiError
 
 AUTH_FILE = "state/wallet-auth.json"
 NONCE_TTL = 300
-SESSION_TTL = 3600
+SESSION_TTL = key_store.KEY_TTL
 LOCAL_AUTH_ENABLED = True
 _LOCK = threading.RLock()
 _LOCAL_SESSIONS: dict[str, dict] = {}
@@ -152,21 +154,41 @@ def handle_local(root: Path, body: Any) -> dict:
     return {"token": token, "wallet": principal, "principal": principal, "kind": "local", "expires_in": SESSION_TTL}
 
 
-def handle_me(root: Path, body: Any = None, auth_header: str = "") -> dict:
+def _require_session(root: Path, auth_header: str) -> tuple[dict, str, tuple[str, str]]:
     if not auth_header.startswith("Bearer "):
         raise ApiError(HTTPStatus.UNAUTHORIZED, "E_NO_SESSION", "Session required")
     token = auth_header[7:].strip()
     digest = hashlib.sha256(token.encode()).hexdigest()
+    session_id = (str(root.resolve()), digest)
     with _LOCK:
         if token.startswith("local_"):
             session = _LOCAL_SESSIONS.get(digest)
-            if not session or session["root"] != str(root.resolve()) or session["exp"] <= time.time():
+            if session and session["root"] != str(root.resolve()):
                 raise ApiError(HTTPStatus.UNAUTHORIZED, "E_NO_SESSION", "Local session expired or invalid")
-            return {"wallet": session["wallet"], "principal": session["wallet"], "kind": "local"}
+            if not session or session["exp"] <= time.time():
+                key_store.lock_session(session_id)
+                _LOCAL_SESSIONS.pop(digest, None)
+                raise ApiError(HTTPStatus.UNAUTHORIZED, "E_NO_SESSION", "Local session expired or invalid")
+            return session, "local", session_id
         session = _load(root)["sessions"].get(digest)
     if not session or session.get("exp", 0) <= time.time():
+        key_store.lock_session(session_id)
         raise ApiError(HTTPStatus.UNAUTHORIZED, "E_NO_SESSION", "Wallet session expired")
-    return {"wallet": session["wallet"], "principal": session["wallet"], "kind": "wallet"}
+    return session, "wallet", session_id
+
+
+def handle_me(root: Path, body: Any = None, auth_header: str = "") -> dict:
+    session, kind, _ = _require_session(root, auth_header)
+    return {"wallet": session["wallet"], "principal": session["wallet"], "kind": kind}
+
+
+@contextmanager
+def vault_unlock_guard(root: Path, auth_header: str) -> Iterator[dict]:
+    """Keep session validation and key insertion atomic with logout."""
+    with _LOCK:
+        session, _, session_id = _require_session(root, auth_header)
+        yield {"session_wallet": session["wallet"], "session_id": session_id,
+               "expires_at": session["exp"]}
 
 
 def handle_logout(root: Path, body: Any = None, auth_header: str = "") -> dict:
@@ -180,9 +202,14 @@ def handle_logout(root: Path, body: Any = None, auth_header: str = "") -> dict:
             if session and session["root"] != str(root.resolve()):
                 raise ApiError(HTTPStatus.UNAUTHORIZED, "E_NO_SESSION", "Invalid local session")
             _LOCAL_SESSIONS.pop(digest, None)
+            key_store.lock_session((str(root.resolve()), digest))
             return {"ok": True}
-        data = _load(root)
-        data["sessions"].pop(digest, None)
-        _prune(data)
-        _save(root, data)
+        try:
+            data = _load(root)
+            data["sessions"].pop(digest, None)
+            _prune(data)
+            _save(root, data)
+        finally:
+            # A failed auth-store write must still release this session's keys.
+            key_store.lock_session((str(root.resolve()), digest))
     return {"ok": True}

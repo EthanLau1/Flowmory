@@ -243,14 +243,14 @@ def _dispatch_unlocked(
         fields = body if isinstance(body, dict) else {}
         return key_store.verify_recovery(root, fields.get("vault_id", ""), fields.get("recovery_code", ""))
     if method == "POST" and path == "/api/vault/unlock":
-        session = webauth.handle_me(root, body, auth_header)
         fields = body if isinstance(body, dict) else {}
-        return key_store.unlock_vault(
-            root,
-            fields.get("vault_id", ""),
-            fields.get("recovery_code"),
-            session_wallet=session.get("wallet"),
-        )
+        with webauth.vault_unlock_guard(root, auth_header) as context:
+            return key_store.unlock_vault(
+                root,
+                fields.get("vault_id", ""),
+                fields.get("recovery_code"),
+                **context,
+            )
     if method == "POST" and path == "/api/vault/lock":
         session = webauth.handle_me(root, body, auth_header)
         fields = body if isinstance(body, dict) else {}

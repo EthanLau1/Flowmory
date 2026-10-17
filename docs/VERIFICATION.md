@@ -1,5 +1,65 @@
 # Flowmory verification
 
+## Local key-cache lifecycle and documentation — 2026-10-17
+
+Checks ran against the local working tree based on `c160e14c`, using synthetic
+credentials, disposable runtime directories and the existing Python/frontend
+dependencies. This was not a clean-clone reinstall or a new native acceptance.
+
+Before the fix, six regressions failed: local and wallet logout left earlier
+unlocks cached, authentication expiry left keys cached, idle expiry did not
+evict keys, and unlocking near session expiry did not bound cache lifetime.
+Two existing lock/isolation controls passed. Independent patch review then
+identified two more paths: wallet auth-store read/write errors skipped cleanup,
+and time spent waiting for the key lock extended the calculated lifetime. Both
+were reproduced with failing tests before being corrected.
+
+Gateway-created key handles now carry the issuing runtime/token association
+and expire no later than its original session deadline. Logout clears all of
+that session's handles, including repeated unlocks; wallet persistence failures
+still return an error but release cached keys. A single daemon timer evicts
+idle expired entries, and reads/status also check expiry. Direct Python calls
+preserve their existing call forms and have a one-hour maximum cache lifetime. Existing
+wallet-principal checks, Format 3 bytes and legacy signing endpoints are retained.
+Other valid sessions, including a second token for the same wallet, keep their
+own keys. Cache eviction drops references; it does not establish secure memory
+zeroization or cancellation of operations already holding a key.
+
+The new `tests/test_key_lifecycle.py` contains **18 passing cases**, covering
+these triggers, actual loopback HTTP logout, session-only recovery, direct-call
+compatibility, wrong-workspace rejection and same-wallet token isolation.
+Expiry checks use controlled clock advances and short real idle timers rather
+than waiting an hour or accessing the user's Keychain. The backend total is
+**18 higher** than the 2026-10-16 baseline because of these added cases.
+
+| Check | Result |
+| --- | --- |
+| Final full Python suite | **1,369 passed**, 17 existing warning emissions |
+| Lifecycle, key storage, backup keys, local backup and session regressions | **89 passed** |
+| Frontend suite | **108 passed**, 0 failed |
+| TypeScript and Vite production build | Passed; existing optional reference chunk >500 kB warning |
+| Independent HTTP backup/recovery self-check | Passed; **15 portable files** hash-match; wrong code, tampering and unapproved activation rejected |
+| Static and documentation checks | Fatal/undefined-name and unused-import Ruff checks, local links/anchors, code fences and `git diff --check` passed |
+| Source manifest | **315 allowlisted files**; existing paths plus the new lifecycle test, SHA-256 hashes refreshed for this local revision |
+
+Commands: `.venv/bin/python -m pytest -q -p no:cacheprovider`,
+`npm --prefix web test`, `npm --prefix web run build`, and
+`.venv/bin/python scripts/review-check.py --base-dir /private/tmp`.
+The focused command selects `test_key_lifecycle.py`, `test_key_store_security.py`,
+`test_backup_keys.py`, `test_local_backup.py` and `test_two_entry_gateway.py`.
+The first restricted focused run could not bind HTTP sockets; permitted local
+loopback execution passed without skipping those tests.
+
+The README, integration guide and recovery guide now clarify platform limits,
+file persistence and MCP/tool boundaries, plaintext staging/old-data retention,
+threat boundaries, checksum roles and dated native evidence. The Mermaid diagram
+was checked as source but not rendered in a documentation viewer. Claude CLI →
+Codex App, restored-App continuation, real Keychain, independent browser offline
+recovery and Windows/Linux acceptance were not rerun. Their historical results
+below do not certify this revision. No dependency, backup format or compatibility
+endpoint was removed. At the time of this record, these changes were still
+local and had not been committed or pushed.
+
 ## Latest clean-source regression and CI rehearsal — 2026-10-16
 
 The allowlisted source manifest was applied to a clean clone of the private

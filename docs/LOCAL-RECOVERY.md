@@ -2,6 +2,8 @@
 
 本地备份、导出、恢复和离线恢复器免费。安装好 Flowmory 后，本地操作无需钱包或互联网。独立恢复器只需一个已安装的现代桌面浏览器，无需安装 Flowmory、Python 或插件。
 
+**平台范围：原生新建保险库使用 macOS Keychain，当前网关及评审演示在 macOS 验收。Linux 网关尚未验收；恢复事务模块依赖 POSIX `fcntl`，当前原生 Windows 不能运行该网关路径。** 独立 HTML 恢复器不加载 Python 网关，属于另一条浏览器恢复路径；已有实测范围见 [VERIFICATION.md](VERIFICATION.md)。
+
 ## 先保存三样东西
 
 1. **备份文件**：`Flowmory-snapshot.json`。在「本地备份」中创建快照后，点击「下载快照」。仅在原电脑里保存快照不能防止原电脑损坏。
@@ -35,11 +37,17 @@
 
 新保险库默认使用原生 macOS Keychain。系统存储或读回失败会明确拒绝初始化，不会把根密钥退回本地明文文件。访问旧保险库时，先验证系统读回，再迁移该旧文件条目；迁移中断会保留原条目供重试，历史副本不会被自动清除。
 
-系统存储不可用时，明确输入正确恢复码可仅在当前内存会话解锁；界面会提示锁定或重启后再次输入恢复码。直接导入恢复和独立离线恢复器不依赖 Keychain。当前原生新建保险库仅支持 macOS；其他系统仍可使用离线恢复器。
+系统存储不可用时，明确输入正确恢复码可仅在当前内存会话解锁；界面会提示锁定或重启后再次输入恢复码。直接导入恢复和独立离线恢复器不依赖 Keychain。这个降级方式不代表 Linux/Windows 网关已获得跨平台支持；独立恢复器的浏览器能力与实测范围需单独确认。
+
+网关解锁的密钥句柄随原登录会话到期（登录后一小时），临近到期再解锁不会续期。退出会清除该会话历次解锁的全部缓存；即使没有后续请求，后台定时器也会清除已到期项。直接关闭页面不等于退出，但缓存仍有到期限制。删除缓存引用不代表 Python 内存已经物理擦除，也不会取消已经取得密钥的进行中操作。
 
 恢复激活先准备完整新目录，再写事务日志并交换目录。运行中失败会回滚；进程被终止后，在下一次 API 请求或恢复接续准备前恢复。若提交持久性无法确认，会显示“需要复核”，不会声称已经回滚。目标电脑的身份、登录、本地保险库元数据和演示配置会保留；这些机器专属文件不计入“已恢复文件”数量。
 
-激活期间请先停下其他会写入该 runtime 的 AI 工具或进程。旧数据保留在 `.restore-transactions/恢复作业ID/previous`；该目录与暂存目录是本地明文，请按个人数据保护。进程重启后，尚未启用的内存作业需要重新准备；已经启用的任务有独立激活回执。
+激活期间请先停下其他会写入该 runtime 的 AI 工具或进程。进程重启后，先让网关请求或恢复接续准备完成事务恢复，再继续使用外部 AI 工具。尚未启用的内存作业需要重新准备；已经启用的任务有独立激活回执。
+
+**明文落盘：** 以下路径均相对于运行数据根目录：`.restore-staging/恢复作业ID` 是解密后的待恢复快照；`.restore-transactions/恢复作业ID/incoming` 是准备启用的新目录；`.restore-transactions/恢复作业ID/previous` 保留原目标数据。当前活动运行数据同样是明文。暂存及事务目录的 `0700` 权限限制其他系统用户访问，**不等于加密**，无法防止同一系统用户的恶意程序或管理员读取。请选个人专用、非共享、非云同步的运行目录，并保护磁盘及其备份；磁盘加密也不保护已登录用户可读取的文件。
+
+当前没有自动保留期或安全擦除机制。**不要直接删除事务目录或 `.restore-transaction.json`**：中断或提交状态不确定时，它们可能是恢复所必需的。若只放弃了一次“准备”，请先停下网关和其他写入进程，确认没有待恢复的激活日志并保存所需副本后，再仅移除该作业的暂存目录。普通删除不保证安全擦除，也不会删除文件系统快照或云端历史副本。完整[威胁边界](../README.md#threat-boundaries)见 README。
 
 真实接续的评审命令与证据范围见 README 的 `prepare-restored-app` 说明及 [VERIFICATION.md](VERIFICATION.md)。运行数据快照不包含任意项目源码；目标项目代码需通过自己的版本库等方式准备。
 
@@ -67,14 +75,27 @@
 
 当前支持 Format 3；加密包上限 16 MiB，JSON 文件上限 24 MiB，展开后的 tar 归档上限 128 MiB。新快照最多包含 19,999 个数据文件；离线恢复器最多接受 20,000 个文件/目录条目（含清单）。超过限制会拒绝，不会只恢复一部分。示意演示导出的 JSON 不是实际快照，不能导入。备份是 Flowmory 选定的运行数据，不是整台电脑、全部项目代码或 AI 账号。文件头保留少量可读元数据；归档内容经过加密。
 
+GCM 认证标签校验封装密钥和密文完整性，并认证用作 AAD 的文件头；导出包的 SHA-256 用于检查密文包是否一致；清单中的逐文件 SHA-256 用于解包后及启用前检查内容。这些校验不能证明作者身份、AI 工具已读取数据或存在链上交易。恢复码携带根密钥，拥有快照和恢复码的人可以解密，因此请分开保管。
+
 兼容字节 `LWM1`（恢复码前缀）、`LWM3`（密文包标识）、HKDF 与 AAD 常量是既有格式的一部分，不能随品牌改名而修改。恢复码携带完整根密钥，包内含盐、随机数和封装的数据密钥，因此拥有文件与恢复码即可独立解密。
 
 ## English quick guide
+
+**Platform scope:** new vault creation and the accepted gateway/demo path use
+macOS. Linux gateway acceptance is pending; POSIX `fcntl` prevents native
+Windows gateway operation. Session-only unlock does not remove these limits.
+The standalone HTML tool is a separate browser-only recovery path; recorded
+browser/platform acceptance is in [VERIFICATION.md](VERIFICATION.md).
 
 **Back up:** Local backup → Enable local access → Initialize encrypted vault
 (or unlock with the existing recovery code) → save the recovery code separately
 → Create encrypted backup → Download snapshot → Download offline recovery tool.
 Keep an independent copy of the snapshot outside the original computer.
+
+Gateway key handles expire with their issuing session (one hour after login).
+Logout clears that session's repeated unlocks; an idle-expiry timer also drops
+expired cache entries. Closing the page is not logout. Dropping references does
+not guarantee Python memory zeroization or cancel in-flight operations.
 
 **Restore in Flowmory:** Restore backup → Enable local access → Import snapshot
 → enter the original recovery code → Prepare & verify restore → inspect →
@@ -87,6 +108,17 @@ enter the recovery code, decrypt, and download the verified `.tar.gz` archive.
 Extract it into a new folder. No wallet, account, server, Python, extension or
 Flowmory installation is required. The archive contains ordinary files; it does
 not automatically activate a workspace. Keep decrypted content private.
+
+**Plaintext:** active runtime data, `.restore-staging/JOB`, and activation's
+`.restore-transactions/JOB/incoming` and `previous` are not encrypted at rest.
+Owner-only `0700` staging/transaction permissions are not encryption. Use a
+private runtime outside shared/cloud-synced folders. Stop other writers during
+activation and complete guarded recovery after a restart before resuming hosts.
+Do not delete journals or transaction directories while activation is pending
+or uncertain. To discard an abandoned preparation, stop all runtime writers,
+confirm no activation journal is pending, preserve needed copies, and remove
+only that job's staging directory. Automatic retention and secure erasure are
+not implemented; ordinary deletion does not erase backup/history copies.
 
 All three items should be saved in advance: snapshot file, separately stored
 recovery code, and recovery HTML. Missing ciphertext cannot be recreated from a

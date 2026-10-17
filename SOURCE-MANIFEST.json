@@ -1,7 +1,7 @@
 {
   "project": "Flowmory",
   "repository": "https://github.com/EthanLau1/Flowmory",
-  "verified_on": "2026-10-16",
+  "verified_on": "2026-10-17",
   "files": [
     {
       "path": ".github/workflows/ci.yml",
@@ -21,7 +21,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "66fdaffe6ce957570f84ae902f72246b790acbb8d27d30c3645612fed06deeb0"
+      "sha256": "6f10477f82267dc7675380715c1da527c04f143499ecc1c5405bc553859feb43"
     },
     {
       "path": "adapters/__init__.py",
@@ -121,11 +121,11 @@
     },
     {
       "path": "docs/INTEGRATION.md",
-      "sha256": "d95af1f76c48b3a0355c59b35f50a004980d5d407c7485e2ba1dbad5870c651d"
+      "sha256": "6a1dc2edcb784de25c85f98f5d6f76ee3da2a3deed5b43c4e72636cfc2980e86"
     },
     {
       "path": "docs/LOCAL-RECOVERY.md",
-      "sha256": "9334877b574f9698889fc44a3a89b281b2c0102a813ae9816f72931ba349f4e2"
+      "sha256": "26caa72f3ee9d0daa493b8a436206656b87296cf8f78708959a1a7f171d42caa"
     },
     {
       "path": "docs/REVIEW.md",
@@ -133,7 +133,7 @@
     },
     {
       "path": "docs/VERIFICATION.md",
-      "sha256": "505112ae7c0e32cff7460da1639739b05bf14a8aebb1e68b3e6dc62869c22b6a"
+      "sha256": "34c149f17b0f58b703231fe09cb155bba21ae945b1f634bf065cae7465133623"
     },
     {
       "path": "examples/sample_project/README.md",
@@ -273,7 +273,7 @@
     },
     {
       "path": "flowmory/gateway.py",
-      "sha256": "a1cd90e9274546502a061657aebe5ad4775c6200fcee6c4aebb7a3a59a7c898d"
+      "sha256": "c2428828c71d988fb0d68d920a61017129074484878291e4f5510d55d99151e1"
     },
     {
       "path": "flowmory/handoff.py",
@@ -317,7 +317,7 @@
     },
     {
       "path": "flowmory/key_store.py",
-      "sha256": "e1c938b8b66636c0b161e4e522f2c99634ca9d0735a0f6a04a4cd56c1dab23c3"
+      "sha256": "fa2fbfb195795879aa99b138bf6a355e3f1f2962a9464da4fbeea206cb355d12"
     },
     {
       "path": "flowmory/lifecycle.py",
@@ -485,7 +485,7 @@
     },
     {
       "path": "flowmory/webauth.py",
-      "sha256": "e3e6b88fb592a70c09f5e561abec4b5b4ea65834c8df7882e5543f763872b1a7"
+      "sha256": "2d73b465c431bb5bb1eed988a92e7d9678cba3724cda9ae01a8e5646f6766147"
     },
     {
       "path": "integrations/ide-companion/extension.js",
@@ -850,6 +850,10 @@
     {
       "path": "tests/test_install_ide_hooks.py",
       "sha256": "b5ec21aa5aa09dfdbdb00813fa51a5538151680034ad098192e84f1f33db18c8"
+    },
+    {
+      "path": "tests/test_key_lifecycle.py",
+      "sha256": "169a0729bb98d3c0d68274f7e149aef02cb364061af127a26ab72eca768febed"
     },
     {
       "path": "tests/test_key_store_security.py",

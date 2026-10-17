@@ -17,13 +17,65 @@ import secrets
 import sys
 import tempfile
 import threading
+import time
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
 SERVICE_NAME = "flowmory"
-_SESSION_KEYS: dict[str, tuple[str, bytes, str]] = {}  # key_handle -> (vault_id, root_key_R, session_wallet)
+KEY_TTL = 3600
+
+
+@dataclass(frozen=True)
+class _SessionKey:
+    vault_id: str
+    root_key: bytes
+    wallet: str
+    session_id: tuple[str, str] | None
+    deadline: float
+
+
+_SESSION_KEYS: dict[str, _SessionKey] = {}
+_KEY_LOCK = threading.RLock()
+_KEY_TIMER: threading.Timer | None = None
 _STORAGE_LOCK = threading.RLock()
+
+
+def _prune_keys() -> None:
+    # Call under _KEY_LOCK. Drop references; Python does not guarantee zeroization.
+    now = time.monotonic()
+    for handle, key in list(_SESSION_KEYS.items()):
+        if key.deadline <= now:
+            del _SESSION_KEYS[handle]
+
+
+def _schedule_expiry() -> None:
+    # One daemon timer for the entire cache, including when the gateway is idle.
+    global _KEY_TIMER
+    if _KEY_TIMER is not None:
+        _KEY_TIMER.cancel()
+        _KEY_TIMER = None
+    if _SESSION_KEYS:
+        delay = max(0, min(key.deadline for key in _SESSION_KEYS.values()) - time.monotonic())
+        _KEY_TIMER = threading.Timer(delay, _expire_keys)
+        _KEY_TIMER.daemon = True
+        _KEY_TIMER.start()
+
+
+def _expire_keys() -> None:
+    with _KEY_LOCK:
+        _prune_keys()
+        _schedule_expiry()
+
+
+def lock_session(session_id: tuple[str, str]) -> None:
+    """Revoke every handle issued to one workspace/authentication token."""
+    with _KEY_LOCK:
+        for handle, key in list(_SESSION_KEYS.items()):
+            if key.session_id == session_id:
+                del _SESSION_KEYS[handle]
+        _schedule_expiry()
 
 
 class KeyStorageError(RuntimeError):
@@ -247,7 +299,9 @@ def get_vault_status(root: Path, vault_id: str | None = None) -> dict[str, Any]:
 
     meta = json.loads(meta_path.read_text(encoding="utf-8"))
     v_id = meta["vault_id"]
-    is_unlocked = any(vid == v_id for vid, _, _ in _SESSION_KEYS.values())
+    with _KEY_LOCK:
+        _prune_keys()
+        is_unlocked = any(key.vault_id == v_id for key in _SESSION_KEYS.values())
     return {
         "has_vault": True,
         "initialized": True,
@@ -280,6 +334,8 @@ def unlock_vault(
     recovery_code: str | None = None,
     *,
     session_wallet: str | None = None,
+    session_id: tuple[str, str] | None = None,
+    expires_at: float | None = None,
 ) -> dict[str, Any]:
     """Unlock vault using Keychain or supplied recovery code, returning ephemeral key_handle."""
     root_key = None
@@ -328,7 +384,14 @@ def unlock_vault(
         raise ValueError("Cannot unlock vault: key not found in storage and no recovery code provided")
 
     key_handle = secrets.token_hex(16)
-    _SESSION_KEYS[key_handle] = (vault_id, root_key, session_wallet or "")
+    with _KEY_LOCK:
+        lifetime = KEY_TTL if expires_at is None else min(KEY_TTL, expires_at - time.time())
+        if lifetime <= 0:
+            raise ValueError("Session expired. Please enable access again.")
+        _prune_keys()
+        _SESSION_KEYS[key_handle] = _SessionKey(
+            vault_id, root_key, session_wallet or "", session_id, time.monotonic() + lifetime)
+        _schedule_expiry()
     result = {
         "vault_id": vault_id,
         "key_handle": key_handle,
@@ -344,14 +407,18 @@ def unlock_vault(
 
 def get_root_key(key_handle: str, session_wallet: str | None = None) -> bytes:
     """Retrieve raw root key R in-memory for internal crypto operations, verifying session binding."""
-    if key_handle not in _SESSION_KEYS:
-        raise ValueError("Invalid or expired key handle. Please unlock vault.")
-    _vid, root_key, bound_wallet = _SESSION_KEYS[key_handle]
-    if session_wallet and bound_wallet and bound_wallet != session_wallet:
-        raise PermissionError("Key handle is not authorized for the current session")
-    return root_key
+    with _KEY_LOCK:
+        _prune_keys()
+        key = _SESSION_KEYS.get(key_handle)
+        if key is None:
+            raise ValueError("Invalid or expired key handle. Please unlock vault.")
+        if session_wallet and key.wallet and key.wallet != session_wallet:
+            raise PermissionError("Key handle is not authorized for the current session")
+        return key.root_key
 
 
 def lock_vault(key_handle: str) -> None:
     """Clear in-memory key handle."""
-    _SESSION_KEYS.pop(key_handle, None)
+    with _KEY_LOCK:
+        _SESSION_KEYS.pop(key_handle, None)
+        _schedule_expiry()

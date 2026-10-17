@@ -8,6 +8,12 @@ and restoration work without a wallet. A standalone browser recovery tool can
 decrypt an exported backup offline using its recovery code and return ordinary
 files, even when Flowmory is unavailable.
 
+**Platform scope:** new vault creation uses macOS Keychain, and the documented
+review demo has been verified on macOS. Linux/Windows gateway acceptance is
+unverified; the current activation module requires POSIX `fcntl`, which blocks
+native Windows operation. The standalone offline HTML recovery tool has a
+separate browser-only path; its recorded browser/platform checks are listed below.
+
 Local organization is strictly model-free. Flowmory does not send organization
 requests to model providers or launch model-analysis CLIs, even when legacy
 analysis settings are enabled. It automatically groups admitted source records
@@ -93,21 +99,46 @@ Source availability and verified native integration remain separate states.
 
 ## Architecture
 
-```text
-Browser: React + TypeScript
-  web/src/App.tsx → web/src/api/ → same-origin /api
-                                      │
-                           Python: flowmory/gateway.py
-                                      │
-            tool discovery / workflow / memory / vault / snapshots
-                                      │
-                   independent local runtime data directory
+```mermaid
+flowchart TD
+  UI["Browser: React + TypeScript / web/src/api"] -->|"same-origin /api"| GW["Python gateway: host/origin checks; sessions on protected routes"]
+  GW --> Runtime["Flowmory workflow, memory, review and publication services"]
+  Hosts["AI coding hosts"] -->|"hooks / collectors in adapters/; companions in integrations/"| Runtime
+  Hosts -->|"configured stdio JSON-RPC"| MCP["mcp/flowmory_server.py"]
+  MCP --> Runtime
+  Runtime --> Files["Runtime root: Markdown + JSON / JSONL files"]
+  GW -->|"encrypt / export"| Snap["root/state/vault/backups/*.flowmory3"]
+  Files --> Snap
+  Snap -->|"decrypt and verify"| Stage["root/.restore-staging/JOB: plaintext"]
+  Stage -->|"explicit approval + journaled activation"| Files
+  Files -->|"retain pre-activation data"| Previous["root/.restore-transactions/JOB/previous: plaintext"]
+  GW -->|"vault root key storage"| KC["macOS Keychain"]
 ```
 
 The gateway serves both the compiled `web/dist` and API. The recommended review
 launcher binds to `127.0.0.1`; it creates a new calculator example and isolated
 runtime/profile directories under `/private/tmp`. Real user memories and host
 credentials are not copied into that runtime.
+
+The runtime uses files rather than a database service: `raw/` holds source
+records, `projects/` project resources, `wiki/` Markdown memory views, and
+`state/` JSON state, receipts and publication releases. Local encrypted packages
+live in `state/vault/backups/`, with their index in `state/vault/backup-index.json`;
+downloaded JSON envelopes are saved wherever the reviewer chooses. The root is
+the selected runtime data directory, not necessarily the source checkout.
+
+The MCP server is a separate host-launched stdio process using the same Python
+services and runtime files; it is not an HTTP hop behind the browser gateway.
+`adapters/` contains tool hooks/collectors; `integrations/` contains installable
+companions such as the IDE extension and OpenCode plugin. Each route needs its
+own configuration and native acceptance.
+
+Browser requests pass loopback Host/Origin and cross-site checks. Sensitive
+vault operations and backup routes additionally require a Bearer session;
+management endpoints are not all session-gated. Local access creates a
+runtime-bound one-hour session.
+These checks do not isolate the service from other programs running as the same
+OS user; see the threat boundaries below.
 
 The UI checks `instance_id`, `owner_id` and `data_root_id` around operations.
 Runtime identity changes invalidate earlier operation, local-session and restore
@@ -204,8 +235,12 @@ correct proxy target:
 FLOWMORY_GATEWAY_TARGET=http://127.0.0.1:18966 npm --prefix web run dev
 ```
 
-Open **http://127.0.0.1:5173**. Vite's default proxy target is port 8766, so the
-override above is necessary when using the review launcher on port 18966.
+Open **http://127.0.0.1:5173**. This project's proxy target defaults to port 8766
+in `web/vite.config.ts`; the override above points it to the review launcher on
+port 18966. Port 5173 serves the frontend during development; 8766 is the gateway
+default, while 18966 and the suggested alternative 18976 separate review runs
+from that default. The launcher reports an occupied port rather than selecting
+an available port automatically.
 `web/.env.example` documents the optional API/proxy settings; no real environment
 file is required for the same-origin built demo.
 
@@ -297,6 +332,14 @@ to decrypt it. A code without the backup file cannot recreate lost data.
 
 Local access uses an expiring session. Vault setup/unlock returns an ephemeral,
 session-bound `key_handle`; the UI retains it only for the current access session.
+Gateway-issued handles expire with their issuing session, including when the
+vault is unlocked near the end of that session. Logout releases all handles
+issued to that runtime/session, including earlier repeated unlocks. A daemon
+timer removes idle expired entries; key reads and status checks also enforce
+expiry. Direct Python unlocks without an authentication session have a one-hour
+maximum lifetime. Closing a browser tab alone does not send logout. Cache
+removal releases references; it does not guarantee physical erasure of Python
+memory or interrupt an operation that already obtained the key.
 Activation and native AI-tool consumption remain separate verification states.
 
 ### Key protection and interrupted activation
@@ -310,8 +353,11 @@ Other unaccessed entries and older copies are not erased by that migration.
 With an explicit valid recovery code, unlocking can use an in-memory-only
 session if Keychain is unavailable. The UI labels this `session-only` state;
 locking or restarting requires the code again. Staged restoration and the
-standalone offline tool can still use the saved code directly. Native creation
-on Windows/Linux is not supported by this macOS storage adapter.
+standalone offline tool can still use the saved code directly. This is not a
+cross-platform gateway guarantee: new vault creation on Windows/Linux is not
+supported by this storage adapter, Linux gateway acceptance is unverified, and
+the activation module's POSIX `fcntl` dependency prevents native Windows gateway
+operation. Independent HTML file recovery does not load that Python module.
 
 Activation prepares complete incoming trees, then uses directory renames and a
 durable journal. It preserves the target's identity, authentication, local vault
@@ -320,8 +366,23 @@ process is recovered before the next gateway request or restored-App preparation
 A commit durability error reports an uncertain state, never a false rollback.
 Stop other runtime writers/AI hosts during activation: directory swaps are
 recoverable, not a globally atomic transaction for uncoordinated processes.
-Original data is retained under `.restore-transactions/JOB/previous` after a
-successful activation. Staged and retained plaintext require local protection.
+After a restart, let a guarded gateway request or restored-App preparation
+complete journal recovery before resuming external hosts.
+
+**Plaintext on disk:** preparation writes decrypted files to
+`<runtime-root>/.restore-staging/JOB`; activation prepares another copy in
+`.restore-transactions/JOB/incoming` and retains old target data in
+`.restore-transactions/JOB/previous`. Active runtime files are also plaintext.
+The staging/transaction directories use owner-only `0700` permissions; these
+permissions are not encryption and do not protect against the same OS user or
+an administrator. Use a private runtime location outside shared/cloud-synced
+folders and protect its disk and backups. There is no automatic retention or
+secure-erasure policy. Do not blindly delete transaction directories or
+`.restore-transaction.json`: interrupted or uncertain activation may need them
+to recover. For an abandoned preparation, stop the gateway and other runtime
+writers, confirm no activation journal is pending and preserve needed copies
+before removing only that job's staging directory. Ordinary deletion does not
+guarantee secure erasure or remove filesystem/cloud backup copies.
 
 For the isolated representative review route, activate the snapshot in a fresh
 prepared target first, then run:
@@ -357,16 +418,20 @@ for instructions and failure handling.
 
 Format 3 uses **AES-256-GCM** with a random data key; **HKDF** derives the key used
 to wrap that data key from the vault root key. The package includes readable
-header metadata; encryption protects the archive payload. A checksum detects
-changes but is not proof of authorship or a blockchain transaction.
+header metadata; encryption protects the archive payload, and the GCM
+authentication tags validate the wrapped key and encrypted payload, including
+the header used as authenticated data. The exported envelope's SHA-256 checks
+encrypted-package consistency; manifest SHA-256 hashes check individual files
+after extraction and again before activation. These hashes serve different
+stages of verification and do not prove authorship or a blockchain transaction.
 
 Snapshots select files from the runtime's `wiki/`, `projects/`, `state/` and
 `raw/` directories. The implementation excludes hidden/temporary files,
 symlink files, `state/wallet-auth.json`, `state/user-scope.json`, and recursive
 prior backup packages.
 This is a runtime-data snapshot, not a whole-machine or arbitrary project-code
-backup. The encrypted package import limit is **16 MB**; the restore JSON HTTP
-body limit is **24 MB**; expanded tar archives are limited to **128 MB**.
+backup. The encrypted package import limit is **16 MiB**; the restore JSON HTTP
+body limit is **24 MiB**; expanded tar archives are limited to **128 MiB**.
 New snapshots allow **19,999 data files**; the offline tool accepts **20,000
 archive entries**, including the manifest. Inputs over these limits are rejected
 without partial recovery. Changing the source or recovery code invalidates an
@@ -381,6 +446,17 @@ runtime directory and recovery code as sensitive: runtime data, staging and
 retained previous activation data are not encrypted at rest by this change.
 Losing both the recoverable key and recovery code prevents decryption; a wallet
 address or chain hash does not replace them.
+
+### Threat boundaries
+
+| Situation | Protection and limit |
+| --- | --- |
+| Someone obtains only an exported encrypted snapshot | Format 3 encrypts the payload; header metadata remains readable. Keep the recovery code separate: it carries the root key and, with the package, permits decryption. |
+| Another local account accesses runtime files | OS permissions provide isolation where correctly configured. Active files and decrypted restore copies are not encrypted by Flowmory. Disk encryption can protect a locked/offline device, not files already accessible to a logged-in user. |
+| Malware runs as the same user, or an attacker has administrator/root access or an unlocked session | Out of the protection offered by snapshot encryption: the attacker may read runtime plaintext, process memory or recovery input. Keychain does not make a compromised running host safe. |
+| A remote site attempts browser requests to the local gateway | Loopback binding, Host/Origin and cross-site checks, rejected cross-origin preflights, and session checks on vault/backup routes reduce exposure. Loopback is not authentication against native local programs; do not expose the gateway through a public bind or proxy. |
+| An encrypted import is damaged, malicious or changed after preparation | GCM authentication, bounded archive/path validation and per-file checks reject invalid content; activation rechecks staged files. These checks do not make imported memory trustworthy or authorize restored host configurations. |
+| A process stops during activation | The journal supports recovery by coordinated requests. Other runtime writers/AI hosts must stop; global atomicity, secure erasure and physical power-loss recovery are not established. |
 
 ## Live product and illustrative walkthrough
 
@@ -418,10 +494,22 @@ the application. Recovery checks use disposable keys and data in the runner's
 temporary directory and do not claim native-host readback or remote-storage
 acceptance.
 
-The latest clean-source regression run was completed on **2026-10-16** from the
+The latest local working-tree checks on **2026-10-17** passed **1,369 Python
+tests** (including 18 new key-lifecycle regressions), **108 frontend tests**, the
+production build and the 15-file HTTP recovery self-check. The key-cache fix
+does not constitute new native-host or real Keychain acceptance; see
+[the current verification record](docs/VERIFICATION.md#local-key-cache-lifecycle-and-documentation--2026-10-17).
+
+The earlier clean-source regression run was completed on **2026-10-16** from the
 allowlisted source checkout, with a rebuilt wheel and clean frontend
 dependencies. The native-host and controlled-app checks below are retained
 from their recorded runs; they were not repeated in this regression run.
+The Claude/App and restored-App observations below were recorded on
+**2026-10-14**, for that revision. They do not certify the 2026-10-16 source or
+this local revision's native behavior. The **15-file** HTTP self-check uses its
+own synthetic dataset; the **28-file** restored-App run uses the task handoff
+dataset. Neither count is a universal snapshot size. Test totals below describe
+dated suites, not a change in the contents of one backup.
 
 | Check | Recorded result |
 | --- | --- |
@@ -463,7 +551,7 @@ native/browser boundaries are in [VERIFICATION.md](docs/VERIFICATION.md).
 
 Known limits:
 
-- The official npm audit reports **0 vulnerabilities** after removing unused
+- The recorded npm audit reported **0 vulnerabilities** after removing unused
   Tailwind build dependencies and upgrading to compatible Vite 6.4.4. This
   resolves the earlier 9 development advisories. The optional reference bundle
   still produces a >500 KB build-size warning.

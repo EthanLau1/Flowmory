@@ -5,7 +5,37 @@ gateway. One frontend and one gateway are active.
 
 `web/index.html → web/src/main.tsx → App.tsx / UnifiedOverview.tsx → /api → flowmory/gateway.py`.
 The production gateway serves `web/dist`; all UI/API traffic shares its origin.
-Development Vite uses `/api → 127.0.0.1:8766` through FLOWMORY_GATEWAY_TARGET.
+The project's `web/vite.config.ts` defaults its development proxy to
+`/api → 127.0.0.1:8766`; `FLOWMORY_GATEWAY_TARGET` overrides that target. The
+review launcher uses 18966, so frontend development against it needs the
+override documented in the README. This is project configuration, not a
+built-in Vite proxy target.
+
+## Runtime and trust boundaries
+
+The data-flow diagram and [threat boundaries](../README.md#threat-boundaries)
+are in the README. The selected runtime root holds file-based persistence:
+`raw/` source records (JSON/JSONL), `projects/` project resources, `wiki/`
+Markdown views, and `state/` JSON state, receipts and publication releases.
+`state/vault/backups/` holds local encrypted packages and their metadata;
+`state/vault/backup-index.json` indexes them. The browser's exported JSON file
+is an additional copy, saved at its chosen download location.
+
+| Interface | Execution and protection |
+| --- | --- |
+| Browser → gateway | Same-origin frontend/API delivery or the development proxy. Requests check loopback Host, allowed Origin and cross-site headers; cross-origin preflights are rejected. Sensitive vault operations and backup routes additionally validate Bearer sessions. Other management routes are not all session-gated. |
+| AI host → MCP | A configured host launches `mcp/flowmory_server.py` over stdio JSON-RPC. It calls the shared Python services and files directly; it is separate from the HTTP gateway and its browser/session protections. |
+| Tool hooks and companions → runtime | `adapters/` supplies capture hooks/collectors; `integrations/` supplies IDE/OpenCode companion resources. Confirmed configuration connects a specific tool; source inclusion does not prove native acceptance. |
+| Restore → runtime files | `.restore-staging/JOB` holds decrypted input; `.restore-transactions/JOB/incoming` prepares active trees and `previous` retains old data. A journal makes coordinated activation recoverable, not globally atomic for external readers/writers. |
+
+The supported review path and new Keychain-backed vault creation are macOS
+scoped. Linux gateway behavior has not been accepted; native Windows gateway
+operation is blocked by the activation module's POSIX `fcntl` requirement.
+Session-only recovery-code unlock is not a cross-platform gateway guarantee.
+The standalone HTML recovery tool follows its own browser-only path and has
+separate recorded acceptance limits.
+
+## UI operations
 
 The React product entry has five sidebar steps: Auto-discover, Add a tool, Workflow & memory, Local backup, and Restore backup. Local backup and restoration use wallet-free local access. Discovery results appear after Scan local tools. Configuration previews, candidate review and native evidence remain available in disclosure panels.
 
@@ -47,6 +77,17 @@ Local access can list the computer's existing snapshots, including older
 wallet-created backups. Wallet sessions retain their wallet filtering. Local
 access does not authorize remote backup or the legacy one-step restore route.
 
+Gateway unlock passes the issuing token's digest, runtime root and actual expiry
+to the key cache internally; `/api/auth/me` keeps its existing response shape.
+Logout revokes every handle issued to that token/root, while other tokens'
+handles remain valid. Wallet-principal access checks and direct Python unlock
+calls remain compatible; direct unlocks have a one-hour cache lifetime. A
+single daemon timer evicts idle expired entries, with expiry also checked on
+key reads and vault status. Cleanup drops Python references rather than
+guaranteeing memory zeroization. If persisted wallet logout fails, its keys are
+still released and the storage error is returned; token revocation is not
+reported as successful.
+
 `web/public/Flowmory-Recovery.html` is copied unchanged into `web/dist` by Vite.
 It can be saved and opened as a standalone file. Browser Web Crypto decrypts
 the existing Format 3 package; bounded gzip/tar parsing verifies the manifest,
@@ -57,6 +98,12 @@ format boundaries are in [LOCAL-RECOVERY.md](LOCAL-RECOVERY.md).
 The optional illustrative mode uses the supplied reference in an iframe and never runs the live API controller. Demo discovery/wallet results stay illustrative. The browser-demo JSON format is distinct from real Format 3 snapshot exports and is rejected by the product importer.
 
 ## Focused review evidence
+
+The recorded Claude CLI → controlled Codex App and restored-App runs are dated
+**2026-10-14**; the **2026-10-16** clean-source regression did not repeat native
+acceptance. See [VERIFICATION.md](VERIFICATION.md) for the source/scene boundaries.
+The synthetic HTTP self-check's **15 portable files** and the restored-App
+handoff dataset's **28 portable files** belong to different runs and inputs.
 
 `--review-example` seeds three explicitly Synthetic source events. Collection,
 review and publication use the ordinary bounded demo APIs; no success receipt
@@ -95,6 +142,13 @@ renames, preserves target machine state, and records approval/manifest in
 `.restore-transactions/JOB/activation.json` outside snapshot data. Restore does
 not automatically rebind old host projects. Other runtime writers must stop
 during activation; this is not global atomicity for independent processes.
+Active files, staging, incoming trees and retained previous data are plaintext
+on disk. Owner-only `0700` staging/transaction permissions do not encrypt them.
+Keep the runtime outside shared/cloud-synced folders; no automatic retention or
+secure-erasure policy is implemented. Never remove an activation journal or
+transaction directory while recovery is pending or commit state is uncertain.
+After a restart, complete guarded recovery before resuming external hosts.
+See [LOCAL-RECOVERY.md](LOCAL-RECOVERY.md) for abandoned-preparation handling.
 
 `review-native.py prepare-restored-app` uses that audit plus the snapshot's
 unchanged handoff/publication hashes and an explicit target-project alias. It
