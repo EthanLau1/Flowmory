@@ -27,6 +27,7 @@ from flowmory.handoff import load_active
 from flowmory.memory_compiler import load_accepted_analysis_candidates, load_analysis_suggestions
 from flowmory.memory_federation import load_published_memory
 from flowmory.structured_candidates import load_accepted
+from flowmory.runtime_lock import runtime_locked
 
 
 CONTEXT_LIMITS = {
@@ -233,12 +234,13 @@ def _open_questions_for(project_text: str) -> list[str]:
 def _resolve_id_for_context(root: Path, project_path: str) -> str:
     """Resolve the project id for context rendering.
 
-    We prefer the cached id in ``state/project-map.json`` (set by
-    ``record_event`` / ``record_project`` during ingest) so that the same
-    path always maps to the same id *after* the first event lands. For an
-    unseen path we fall back to the git/local/adhoc resolver.
+    A human-approved restore mapping is authoritative. Otherwise prefer the
+    cached id set during ingest; unseen paths use the git/local/adhoc resolver.
     """
 
+    approved = project_id.approved_project_for_path(root, project_path)
+    if approved:
+        return approved
     cache = project_id.load_project_map(root)
     key = str(Path(project_path).expanduser().resolve())
     cached = cache.get(key)
@@ -342,6 +344,7 @@ def _task_block(root: Path, record: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+@runtime_locked
 def build(
     root: Path,
     *,
@@ -629,6 +632,13 @@ def build(
         lines.append(f"- objective: {handoff.get('objective') or '(not provided)'}")
         lines.append(f"- current_state: {handoff.get('current_state') or '(not provided)'}")
         lines.append(f"- next_action: {handoff.get('next_action') or '(not provided)'}")
+        lines.append(f"- continuation_ref: {handoff.get('continuation_ref') or '(not provided)'}")
+        decisions = handoff.get("decisions") or []
+        if decisions:
+            lines.append("- decisions:")
+            lines.extend(f"  - {decision}" for decision in decisions)
+        else:
+            lines.append("- decisions: (none captured)")
         lines.append("")
 
     if task_records:

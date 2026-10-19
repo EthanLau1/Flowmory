@@ -4,21 +4,20 @@ The gateway serializes requests through guard(). Other processes that write the
 runtime must be stopped during activation. Each rename is atomic; the journal
 makes the multi-directory operation recoverable after a process restart.
 """
-import fcntl
 import json
 import os
 import re
 import shutil
 import tempfile
-import threading
 from contextlib import contextmanager
 from datetime import UTC, datetime
 
 from flowmory import backup
 from flowmory.user_scope import SCOPE_PATH, ensure_user_scope
 
-_LOCK = threading.RLock()
 _JOURNAL = ".restore-transaction.json"
+_JOB_FILE = "job.json"
+_JOB_ID = re.compile(r"rst_[0-9a-f]{16}")
 _ITEMS = (*backup.SAFE_DIRS, backup.MANIFEST_FILENAME)
 _LOCAL_STATE = ("state/wallet-auth.json", str(SCOPE_PATH), "state/demo-config.json", "state/vaults")
 
@@ -57,6 +56,114 @@ def _write(path, value):
     finally:
         if os.path.exists(temporary):
             os.unlink(temporary)
+
+
+def _transaction_dir(root, job_id, *, create=False):
+    root = root.resolve()
+    if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
+        raise ValueError("Invalid restore job")
+    transactions = _safe(root, root / ".restore-transactions")
+    transaction = _safe(root, transactions / job_id)
+    if create:
+        transactions.mkdir(exist_ok=True, mode=0o700)
+        transactions.chmod(0o700)
+        transaction.mkdir(exist_ok=True, mode=0o700)
+        transaction.chmod(0o700)
+        _sync_directory(transactions)
+        _sync_directory(root)
+    return transaction
+
+
+def save_job(root, job):
+    """Durably save one root- and owner-bound restore job record."""
+    root = root.resolve()
+    job_id = job.get("restore_job_id") if isinstance(job, dict) else None
+    if not isinstance(job_id, str) or not _JOB_ID.fullmatch(job_id):
+        raise ValueError("Invalid restore job")
+    if job.get("_root") != str(root):
+        raise ValueError("Restore job belongs to another workspace")
+    if not isinstance(job.get("_wallet"), str) or job.get("_session_kind") not in {"local", "wallet"}:
+        raise ValueError("Restore job owner is invalid")
+    record = dict(job)
+    record["record_schema_version"] = 1
+    record["staged_dir"] = str(root / ".restore-staging" / job_id)
+    path = _safe(root, _transaction_dir(root, job_id, create=True) / _JOB_FILE)
+    _write(path, record)
+
+
+def load_job(root, job_id):
+    """Load a durable job, returning None when this root has no such record."""
+    root = root.resolve()
+    transaction = _transaction_dir(root, job_id)
+    path = _safe(root, transaction / _JOB_FILE)
+    if not transaction.exists() or not path.exists():
+        return None
+    if transaction.is_symlink() or path.is_symlink() or not path.is_file():
+        raise ValueError("Restore job record is unsafe")
+    record = json.loads(path.read_text(encoding="utf-8"))
+    if (not isinstance(record, dict) or record.get("record_schema_version") != 1
+            or record.get("restore_job_id") != job_id
+            or record.get("_root") != str(root)
+            or not isinstance(record.get("_wallet"), str)
+            or record.get("_session_kind") not in {"local", "wallet"}
+            or record.get("staged_dir") != str(root / ".restore-staging" / job_id)):
+        # A copied record is not evidence that the new data root owns the job.
+        if isinstance(record, dict) and record.get("_root") != str(root):
+            return None
+        raise ValueError("Restore job record is invalid")
+    return record
+
+
+def load_jobs(root):
+    """Enumerate durable jobs belonging to this exact data root."""
+    root = root.resolve()
+    transactions = _safe(root, root / ".restore-transactions")
+    if not transactions.exists():
+        return []
+    if transactions.is_symlink() or not transactions.is_dir():
+        raise ValueError("Restore transaction directory is unsafe")
+    jobs = []
+    for transaction in transactions.iterdir():
+        if not _JOB_ID.fullmatch(transaction.name) or transaction.is_symlink():
+            continue
+        job = load_job(root, transaction.name)
+        if job is not None:
+            jobs.append(job)
+    return sorted(jobs, key=lambda item: item.get("created_at", ""), reverse=True)
+
+
+def load_history(root, job_id):
+    """Return clearly labeled activation/rollback records, never host proof."""
+    root = root.resolve()
+    transaction = _transaction_dir(root, job_id)
+    history = {"activation_receipt": None, "rollback_receipt": None}
+    activation = _safe(root, transaction / "activation.json")
+    if activation.is_file() and not activation.is_symlink():
+        receipt = json.loads(activation.read_text(encoding="utf-8"))
+        if (isinstance(receipt, dict) and receipt.get("restore_job_id") == job_id
+                and receipt.get("data_root") == str(root)):
+            manifest = receipt.get("manifest")
+            history["activation_receipt"] = {
+                "type": "historical_activation_receipt",
+                "restore_job_id": job_id,
+                "status": receipt.get("status"),
+                "approved": receipt.get("approved") is True,
+                "data_root": str(root),
+                "backup_id": receipt.get("backup_id"),
+                "activated_at": receipt.get("activated_at"),
+                "files_restored": receipt.get("files_restored"),
+                "bundle_sha256": manifest.get("bundle_sha256") if isinstance(manifest, dict) else None,
+            }
+    rollback = _safe(root, transaction / "rollback.json")
+    if rollback.is_file() and not rollback.is_symlink():
+        receipt = json.loads(rollback.read_text(encoding="utf-8"))
+        if isinstance(receipt, dict) and receipt.get("restore_job_id") == job_id:
+            history["rollback_receipt"] = {
+                "type": "historical_rollback_receipt",
+                "restore_job_id": job_id,
+                "status": receipt.get("status"),
+            }
+    return history
 
 
 def _remove(path):
@@ -99,18 +206,10 @@ def recover(root):
 @contextmanager
 def guard(root):
     """Serialize gateway reads/writes and recover before identity/auth is read."""
-    root = root.resolve()
-    root.mkdir(parents=True, exist_ok=True)
-    with _LOCK:
-        # Lock the stable root inode; read-only APIs create no lock-file state.
-        fd = os.open(root, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
-        try:
-            fcntl.flock(fd, fcntl.LOCK_EX)
-            recover(root)
-            yield
-        finally:
-            fcntl.flock(fd, fcntl.LOCK_UN)
-            os.close(fd)
+    from flowmory.runtime_lock import guard as runtime_guard
+
+    with runtime_guard(root):
+        yield
 
 
 def activate(root, staged, *, job_id, backup_id, manifest):

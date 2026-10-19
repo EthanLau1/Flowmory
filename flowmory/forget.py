@@ -16,6 +16,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from flowmory import dedup, inbox
+from flowmory.runtime_lock import runtime_locked
 
 
 @dataclass(frozen=True)
@@ -174,6 +175,7 @@ def _invalidate_promoted_pages(root: Path, event_id: str) -> tuple[Path, ...]:
     return tuple(invalidated)
 
 
+@runtime_locked
 def forget_event(root: Path, event_id: str) -> ForgetResult:
     root = root.resolve()
 
@@ -222,7 +224,7 @@ def forget_event(root: Path, event_id: str) -> ForgetResult:
         warnings.warn(
             "forgotten source may remain in pages requiring review: "
             + ", ".join(str(path) for path in requires_review),
-            stacklevel=2,
+            stacklevel=3,
         )
 
     return ForgetResult(

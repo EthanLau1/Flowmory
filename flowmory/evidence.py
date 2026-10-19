@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any, Iterable
 
 
@@ -36,6 +38,108 @@ def _tuple_strings(value: Any) -> tuple[str, ...]:
     if isinstance(value, (list, tuple, set)):
         return tuple(_text(item) for item in value if _text(item))
     return (_text(value),) if _text(value) else ()
+
+
+def event_content_sha256(event: dict[str, Any]) -> str:
+    """Hash the canonical event representation used by workflow source records."""
+    return hashlib.sha256(
+        json.dumps(event, sort_keys=True, ensure_ascii=False).encode("utf-8")
+    ).hexdigest()
+
+
+def resolve_processed_event(
+    root: Path,
+    *,
+    event_id: str,
+    content_sha256: str,
+    owner_id: str,
+    project_id: str | None = None,
+) -> tuple[Path, dict[str, Any]] | None:
+    """Resolve old event provenance from current admitted evidence, never its old path.
+
+    Event IDs must identify one currently admitted candidate for this owner and
+    project. Multiple same-owner candidates are ambiguous even when identical.
+    """
+    event_id = _text(event_id)
+    digest = _text(content_sha256).lower()
+    owner_id = _text(owner_id)
+    if not event_id or not owner_id or not re.fullmatch(r"[0-9a-f]{64}", digest):
+        return None
+
+    from flowmory.project_memory import classify_event, load_processed_events
+    from flowmory.stable_promotion import _active_event
+
+    matches = [
+        (path, event) for path, event in load_processed_events(root)
+        if str(event.get("event_id") or "") == event_id
+    ]
+    from flowmory.local_tools import restored_event_authorized
+
+    admitted = []
+    for path, event in matches:
+        owner_matches = all(event.get(key) in (None, owner_id) for key in ("owner_id", "user_id"))
+        restored = not owner_matches and restored_event_authorized(root, None, path)
+        if ((owner_matches or restored)
+                and (project_id is None or str(event.get("project_id") or "") == project_id)
+                and event.get("project_id") and _active_event(event)
+                and classify_event(event).durability == "durable"):
+            admitted.append((path, event))
+    if len(admitted) != 1:
+        return None
+    path, event = admitted[0]
+    processed_root = (root / "raw" / "events" / "processed").resolve()
+    try:
+        resolved_path = path.resolve(strict=True)
+        resolved_path.relative_to(processed_root)
+        resolved_path.relative_to(root.resolve())
+    except (OSError, ValueError):
+        return None
+    if path.is_symlink():
+        return None
+    if event_content_sha256(event) != digest:
+        return None
+    return resolved_path, event
+
+
+def resolve_workflow_record_sources(
+    root: Path,
+    record: dict[str, Any],
+    *,
+    owner_id: str,
+) -> tuple[tuple[str, Path], ...] | None:
+    """Resolve live sources, rejecting malformed records and empty results."""
+    evidence_values = record.get("evidence_ids")
+    provenance = record.get("provenance")
+    source_records = record.get("source_records")
+    if not all(isinstance(value, (list, tuple)) for value in (evidence_values, provenance, source_records)):
+        return None
+    evidence_ids = [str(value) for value in evidence_values if value]
+    provenance_ids = [
+        str(source.get("event_id")) for source in provenance
+        if isinstance(source, dict) and source.get("event_id")
+    ]
+    source_rows: dict[str, list[dict[str, Any]]] = {}
+    for row in source_records:
+        if isinstance(row, dict) and row.get("event_id"):
+            source_rows.setdefault(str(row["event_id"]), []).append(row)
+    if (not evidence_ids or len(evidence_ids) != len(set(evidence_ids))
+            or len(provenance_ids) != len(set(provenance_ids))
+            or set(evidence_ids) != set(provenance_ids)
+            or set(evidence_ids) != set(source_rows)):
+        return None
+
+    resolved_sources = []
+    for event_id in evidence_ids:
+        rows = source_rows[event_id]
+        if len(rows) != 1:
+            return None
+        resolved = resolve_processed_event(
+            root, event_id=event_id, content_sha256=str(rows[0].get("content_sha256") or ""),
+            owner_id=owner_id, project_id=str(record.get("project_id") or ""),
+        )
+        if resolved is not None:
+            resolved_sources.append((event_id, resolved[0]))
+    return tuple(resolved_sources) or None
 
 
 @dataclass(frozen=True)

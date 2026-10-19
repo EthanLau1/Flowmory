@@ -37,6 +37,7 @@ from typing import Any
 from flowmory import conflict, dedup, inbox, insights, lockfile, privacy, project_id, project_memory
 from flowmory.events import validate_event
 from flowmory.inbox import _wiki_root as _event_wiki_root
+from flowmory.runtime_lock import runtime_locked
 
 logger = logging.getLogger(__name__)
 
@@ -127,6 +128,7 @@ def _reject(src: Path, *, reason: str) -> Path:
     return out
 
 
+@runtime_locked
 def recover_false_privacy_rejections(root: Path, *, apply: bool = False) -> dict[str, int]:
     """Revalidate quarantined events and requeue only now-safe original bytes."""
     counts = {"eligible": 0, "requeued": 0, "still_blocked": 0, "invalid": 0}
@@ -213,6 +215,7 @@ def _finalize_event_file(
     return target
 
 
+@runtime_locked
 def run(
     root: Path,
     *,

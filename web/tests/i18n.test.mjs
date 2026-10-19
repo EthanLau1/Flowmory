@@ -157,6 +157,17 @@ test('a saved Chinese preference translates every workspace step and its advance
   for (const text of ['Scan local tools', 'Recovery code', 'Import snapshot', 'Project &amp; runtime details']) assert.ok(!html.includes(text), text);
 });
 
+test('native Hook guidance separates configuration, host approval, and a real callback in both languages', async () => {
+  for (const language of ['zh', 'en']) {
+    const { default: App } = await bundle('../src/App.tsx', { localStorage: { getItem: () => language } });
+    const html = renderToStaticMarkup(React.createElement(App));
+    const expected = language === 'zh'
+      ? ['原生 Hook 配置、信任与回调', '检查配置状态', '宿主信任或批准', '检查真实回调', '无法从配置文件推断此状态']
+      : ['Native Hook setup, trust, and callbacks', 'Check configuration status', 'Host trust or approval', 'Check for a real callback', 'cannot infer this state from a configuration file'];
+    for (const text of expected) assert.ok(html.includes(text), text);
+  }
+});
+
 test('current gateway registration guidance is readable in both languages', async () => {
   const { systemText } = await bundle('../src/i18n.ts');
   for (const text of [

@@ -125,6 +125,20 @@ def test_duplicate_event_id_does_not_admit_foreign_unpublished_source(tmp_path):
     assert status["workflow"]["records"][0]["project_id"] == "project-a"
 
 
+def test_same_owner_duplicate_event_id_is_ambiguous(tmp_path):
+    folder = tmp_path / "raw/events/processed/2026-10-14"
+    folder.mkdir(parents=True)
+    (folder / "a.json").write_text(json.dumps(source()))
+    compile_federated_memory(tmp_path)
+    duplicate = source()
+    duplicate["verification"] = ["different same-owner source"]
+    (folder / "z.json").write_text(json.dumps(duplicate))
+
+    status = unified_status(tmp_path)
+
+    assert status["workflow"]["records"] == []
+
+
 def test_missing_task_and_session_ids_do_not_invent_one_shared_task():
     first, second = source(), source(1)
     for event in (first, second):

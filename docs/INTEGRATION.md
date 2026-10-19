@@ -28,6 +28,23 @@ is an additional copy, saved at its chosen download location.
 | Tool hooks and companions → runtime | `adapters/` supplies capture hooks/collectors; `integrations/` supplies IDE/OpenCode companion resources. Confirmed configuration connects a specific tool; source inclusion does not prove native acceptance. |
 | Restore → runtime files | `.restore-staging/JOB` holds decrypted input; `.restore-transactions/JOB/incoming` prepares active trees and `previous` retains old data. A journal makes coordinated activation recoverable, not globally atomic for external readers/writers. |
 
+### Hook configuration, host trust, and callback evidence
+
+Treat these as three separate states. The installer reports file changes; it
+does not approve a host hook or prove that a host ran it.
+
+| State | Check | Wording supported by that check |
+| --- | --- | --- |
+| Configuration written | `flowmory hub install-ide-hooks` prints each tool's config path and detail. For Claude Code, inspect the reported `settings.json` for the generated `SessionStart` and `Stop` commands; the detail is `settings hooks: updated` or `already current`. The Codex entry says `user approval may be required in Codex /hooks`. | “Configuration written” or “configuration already current.” This is file state only. |
+| Host trusted or approved | Use the host's own trust or approval prompt/state. The isolated review preparation creates temporary profiles, leaves native trust to the host, and returns `host_verified: false`; preparation itself is not approval. For Codex native hooks, check the stated `/hooks` surface for the host's approval state. The installer cannot report approval. | “Host approval verified” only with host-visible evidence; otherwise “not verified.” Do not infer approval from a config file, login, or process launch. |
+| Callback received | Run a real host session and inspect its matching event/evidence. In the controlled sample, `.venv/bin/python scripts/demo-native-session.py --manifest PATH --tool claude-code --stage start` must capture the actual Claude Stop-hook handoff matching the task and source; a zero process exit alone is insufficient. | “Callback observed for this run” only when the real event is matched; otherwise “not observed.” This does not establish future callbacks. |
+
+The current sample is Claude Code CLI → Codex App. Its observed Claude Stop
+event is evidence for that Claude run. Codex App consumes the prepared project
+context explicitly; `app_result_verified` covers the submitted report and
+independent code checks, while `native_callback_verified` remains false. Do not
+describe that App result as Codex hook approval or an automatic App callback.
+
 The supported review path and new Keychain-backed vault creation are macOS
 scoped. Linux gateway behavior has not been accepted; native Windows gateway
 operation is blocked by the activation module's POSIX `fcntl` requirement.

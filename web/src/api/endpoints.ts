@@ -33,6 +33,9 @@ export const ENDPOINTS = {
   vaultLock: '/api/vault/lock',
   restorePrepare: '/api/restore/prepare',
   restoreActivate: '/api/restore/activate',
+  restoreJobs: '/api/restore/jobs',
+  restoreJob: (id: string) => `/api/restore/jobs/${encodeURIComponent(id)}`,
+  restoreProjects: (id: string) => `/api/restore/projects?restore_job_id=${encodeURIComponent(id)}`,
   restoreVerify: '/api/restore/verify-readback',
 } as const;
 

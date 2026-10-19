@@ -78,6 +78,104 @@ def test_published_workflow_record_is_recalled_with_original_provenance(tmp_path
     assert str(path.relative_to(tmp_path)) in records[0].source_paths
 
 
+def test_published_workflow_record_relocates_by_event_identity_and_hash(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLOWMORY_USER_ID", "synthetic-owner")
+    original = write_event(tmp_path)
+    compile_federated_memory(tmp_path)
+
+    relocated = tmp_path / "raw/events/processed/2026-10-14/target.json"
+    relocated.parent.mkdir(parents=True)
+    original.rename(relocated)
+
+    records = [row for row in recall(tmp_path, "已安装后台无模型更新").evidence
+               if row.fact_type == "workflow_record"]
+    assert records
+    assert records[0].source_paths == (str(relocated.relative_to(tmp_path)),)
+
+
+def test_duplicate_processed_event_id_makes_historical_workflow_ambiguous(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLOWMORY_USER_ID", "synthetic-owner")
+    original = write_event(tmp_path)
+    compile_federated_memory(tmp_path)
+
+    duplicate = tmp_path / "raw/events/processed/archive/target-copy.json"
+    duplicate.parent.mkdir(parents=True)
+    duplicate.write_bytes(original.read_bytes())
+
+    records = [row for row in recall(tmp_path, "已安装后台无模型更新").evidence
+               if row.fact_type == "workflow_record"]
+    assert records == []
+    assert not any("target" in row.source_event_ids
+                   for row in recall(tmp_path, "已安装后台无模型更新").evidence)
+
+
+def test_duplicate_workflow_provenance_id_is_rejected(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLOWMORY_USER_ID", "synthetic-owner")
+    write_event(tmp_path)
+    compile_federated_memory(tmp_path)
+    published = json.loads((tmp_path / "state/federation/claims.json").read_text())
+    record = next(row for row in published["claims"] if row.get("kind") == "workflow_record")
+    record["provenance"].append(dict(record["provenance"][0]))
+
+    from flowmory.evidence import resolve_workflow_record_sources
+
+    assert resolve_workflow_record_sources(
+        tmp_path, record, owner_id="synthetic-owner"
+    ) is None
+
+
+def test_relocated_workflow_source_requires_original_content_hash(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLOWMORY_USER_ID", "synthetic-owner")
+    original = write_event(tmp_path)
+    compile_federated_memory(tmp_path)
+
+    changed = json.loads(original.read_text())
+    changed["verification"] = ["Different source content"]
+    relocated = tmp_path / "raw/events/processed/2026-10-14/target.json"
+    relocated.parent.mkdir(parents=True)
+    relocated.write_text(json.dumps(changed, ensure_ascii=False))
+    original.unlink()
+
+    records = [row for row in recall(tmp_path, "已安装后台无模型更新").evidence
+               if row.fact_type == "workflow_record"]
+    assert records == []
+
+
+def test_processed_event_symlink_outside_data_root_is_not_admitted(tmp_path, monkeypatch):
+    monkeypatch.setenv("FLOWMORY_USER_ID", "synthetic-owner")
+    root = tmp_path / "data"
+    original = write_event(root)
+    outside = tmp_path / "outside-event.json"
+    outside.write_bytes(original.read_bytes())
+    original.unlink()
+    original.symlink_to(outside)
+
+    from flowmory.project_memory import load_processed_events
+
+    assert load_processed_events(root) == ()
+    packet = recall(root, "已安装后台无模型更新")
+    assert packet.evidence == ()
+
+
+def test_processed_event_directory_symlink_is_not_admitted(tmp_path):
+    root = tmp_path / "data"
+    external_processed = tmp_path / "external" / "processed"
+    external_processed.mkdir(parents=True)
+    event_path = external_processed / "event.json"
+    event_path.write_text(json.dumps({
+        "event_id": "outside-event", "event_type": "verification", "tool": "codex",
+        "project_id": "p", "timestamp": "2026-10-14T10:00:00+00:00",
+        "task": "external source", "verification": ["outside root"],
+    }))
+    processed = root / "raw" / "events" / "processed"
+    processed.parent.mkdir(parents=True)
+    processed.symlink_to(external_processed, target_is_directory=True)
+
+    from flowmory.project_memory import load_processed_events
+
+    assert load_processed_events(root) == ()
+
+
 @pytest.mark.parametrize("updates", [
     {"status": "withdrawn"}, {"owner_id": "other-owner"},
     {"verification": ["<environment_context> private installation output"]},

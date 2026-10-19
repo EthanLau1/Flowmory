@@ -37,25 +37,29 @@ def test_keychain_failure_never_creates_fallback_key_file(tmp_path, monkeypatch)
 
 def test_readback_report_cannot_complete_without_native_evidence(tmp_path, monkeypatch):
     monkeypatch.setattr(webauth, "handle_me", lambda *args, **kwargs: {"wallet": "owner", "kind": "wallet"})
-    monkeypatch.setattr(gateway, "_RESTORE_JOBS", {"rst_synthetic": {
-        "status": "awaiting_host_readback", "_root": str(tmp_path.resolve()), "_wallet": "owner"}})
+    job_id = "rst_0123456789abcdef"
+    monkeypatch.setattr(gateway, "_RESTORE_JOBS", {job_id: {
+        "restore_job_id": job_id, "status": "awaiting_host_readback", "_root": str(tmp_path.resolve()),
+        "_wallet": "owner", "_session_kind": "wallet"}})
     (tmp_path / "wiki").mkdir()
     (tmp_path / "wiki/memory.md").write_text("SYNTHETIC_MARKER")
     receipt = tmp_path / "state/receipts/tools/codex.json"
     receipt.parent.mkdir(parents=True)
     receipt.write_text("{}")
     result = gateway.handle_api(tmp_path, "POST", "/api/restore/verify-readback", body={
-        "restore_job_id": "rst_synthetic", "tool_id": "codex", "session_id": "caller-report", "marker": "SYNTHETIC_MARKER"})
+        "restore_job_id": job_id, "tool_id": "codex", "session_id": "caller-report", "marker": "SYNTHETIC_MARKER"})
     assert result["status"] == "awaiting_host_readback"
     assert result["verified"] is False
 
 
 def test_readback_report_rejects_another_session_owner(tmp_path, monkeypatch):
     monkeypatch.setattr(webauth, "handle_me", lambda *args, **kwargs: {"wallet": "intruder", "kind": "wallet"})
-    monkeypatch.setattr(gateway, "_RESTORE_JOBS", {"rst_synthetic": {
-        "status": "awaiting_host_readback", "_root": str(tmp_path.resolve()), "_wallet": "owner"}})
+    job_id = "rst_1122334455667788"
+    monkeypatch.setattr(gateway, "_RESTORE_JOBS", {job_id: {
+        "restore_job_id": job_id, "status": "awaiting_host_readback", "_root": str(tmp_path.resolve()),
+        "_wallet": "owner", "_session_kind": "wallet"}})
     with pytest.raises(gateway.ApiError) as raised:
-        gateway.handle_api(tmp_path, "POST", "/api/restore/verify-readback", body={"restore_job_id": "rst_synthetic"})
+        gateway.handle_api(tmp_path, "POST", "/api/restore/verify-readback", body={"restore_job_id": job_id})
     assert raised.value.code == "E_RESTORE_OWNER"
 
 

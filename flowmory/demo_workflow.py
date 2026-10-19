@@ -32,18 +32,21 @@ def _json(path: Path) -> dict[str, Any]:
     return value
 
 
-def _project(config: dict[str, Any]) -> dict[str, str] | None:
+def _project(root: Path, config: dict[str, Any]) -> dict[str, str] | None:
     if not config.get("project_path"):
         return None
+    from flowmory import project_id
+
     path = resolve_project_root(config["project_path"])
-    return {"id": resolve_project_id(path).project_id, "name": path.name, "path": str(path)}
+    identity = project_id.approved_project_for_path(root, path) or resolve_project_id(path).project_id
+    return {"id": identity, "name": path.name, "path": str(path)}
 
 
 def runtime_status(root: Path) -> dict[str, Any]:
     """Read identity and capabilities without creating state or host receipts."""
     root = root.resolve()
     config = _json(root / CONFIG)
-    project = _project(config)
+    project = _project(root, config)
     demo = config.get("demo") is True
     data_root_id = hashlib.sha256(str(root).encode()).hexdigest()[:20]
     native = _json(root / "state/demo-native-status.json")
@@ -98,13 +101,24 @@ def _demo(root: Path) -> tuple[Path, dict[str, str]]:
              for p in (root / "raw/events" / bucket).rglob("*.json")]
     if len(files) > MAX_EVENTS:
         raise ValueError(f"Demo is limited to {MAX_EVENTS} events")
+    owner_id = status["owner_id"]
+    from flowmory.local_tools import restored_event_authorized
+
     for path in files:
         if not path.resolve().is_relative_to(root):
             raise ValueError("Demo event must stay inside its isolated data root")
         event = _json(path)
-        if (not event.get("project_path") or
-                str(resolve_project_root(event["project_path"])) != project["path"] or
-                event.get("project_id") != project["id"]):
+        same_project = False
+        try:
+            same_project = (
+                bool(event.get("project_path"))
+                and str(resolve_project_root(event["project_path"])) == project["path"]
+                and event.get("project_id") == project["id"]
+            )
+        except (OSError, TypeError, ValueError):
+            pass
+        owner_matches = all(event.get(key) in (None, owner_id) for key in ("owner_id", "user_id"))
+        if not (same_project and owner_matches) and not restored_event_authorized(root, project, path):
             raise ValueError("Demo event belongs to an unauthorized project")
     return root, project
 

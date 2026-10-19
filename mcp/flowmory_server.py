@@ -33,6 +33,7 @@ from flowmory import project_memory
 from flowmory import hub_service
 from flowmory.capability_proof import OBSERVATION_RECEIPT_SOURCES, PROOF_RECEIPT_SOURCES
 from flowmory.project_id import record_project
+from flowmory.runtime_lock import guard as runtime_guard
 from flowmory.tool_registry import ToolRegistry
 
 
@@ -442,15 +443,17 @@ def _serve(
                 if default_root is not None and isinstance(arguments, dict):
                     arguments = dict(arguments)
                     arguments.setdefault("root", str(default_root))
-                content = _call_tool(params["name"], arguments)
-                _mcp_bridge_receipt(
-                    Path(arguments["root"]).resolve(),
-                    name=str(params["name"]),
-                    arguments=arguments,
-                    result=content,
-                    host_tool=host_tool,
-                    host_integration=host_integration,
-                )
+                root = Path(arguments["root"]).resolve()
+                with runtime_guard(root):
+                    content = _call_tool(params["name"], arguments)
+                    _mcp_bridge_receipt(
+                        root,
+                        name=str(params["name"]),
+                        arguments=arguments,
+                        result=content,
+                        host_tool=host_tool,
+                        host_integration=host_integration,
+                    )
             except KeyError:
                 response = _err(id_, -32602, f"unknown tool: {params.get('name')}")
             except ValueError as exc:

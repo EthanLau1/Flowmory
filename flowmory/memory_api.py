@@ -9,8 +9,10 @@ from typing import Any
 
 from flowmory import hub_service
 from flowmory.recall import build_recall_packet
+from flowmory.runtime_lock import runtime_locked
 
 
+@runtime_locked
 def retain(
     root: Path,
     *,
@@ -48,6 +50,7 @@ def retain(
     }
 
 
+@runtime_locked
 def recall(
     root: Path,
     question: str,
@@ -94,6 +97,7 @@ def recall(
     }
 
 
+@runtime_locked
 def reflect_project(root: Path, project_id: str) -> Path:
     """Write a compact state page with source and generation provenance."""
 

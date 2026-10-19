@@ -1,6 +1,7 @@
 """Isolated synthetic service tests; these do not attest native host delivery."""
 
 import json
+import shutil
 
 import pytest
 
@@ -122,6 +123,102 @@ def test_collect_rejects_an_external_project_before_ingesting(demo, tmp_path):
     with pytest.raises(ValueError, match="unauthorized project"):
         demo_workflow.workflow_collect(root)
     assert files(root) == before
+
+
+def _restored_demo_with_history(tmp_path, *, bind=True):
+    from flowmory import backup, local_tools, restore_activation
+
+    root = tmp_path / "restored-data"
+    root.mkdir()
+    target = tmp_path / "new-project"
+    target.mkdir()
+    source = tmp_path / "snapshot-source"
+    (source / "state").mkdir(parents=True)
+    (source / "raw/events/processed/2026-10-19").mkdir(parents=True)
+    old_path = "/synthetic/old-machine/project"
+    source_id = "git-restored-synthetic"
+    (source / "state/project-map.json").write_text(json.dumps({old_path: source_id}))
+    (source / "state/approved-project-map.json").write_text("{}")
+    event = make_event(
+        tool="codex", project_path=old_path, project_id=source_id,
+        event_type="bugfix", task="Synthetic restored history",
+        changes=["Synthetic change"], verification=["Synthetic check passed"],
+        event_id="synthetic-restored-event",
+    )
+    event["owner_id"] = "local-user:old-machine"
+    event_path = source / "raw/events/processed/2026-10-19/synthetic-restored-event.json"
+    event_path.write_text(json.dumps(event, ensure_ascii=False))
+    manifest = backup.create_backup_manifest(source)
+    staged = tmp_path / "staged-snapshot"
+    staged.mkdir()
+    for directory in backup.SAFE_DIRS:
+        if (source / directory).is_dir():
+            shutil.copytree(source / directory, staged / directory)
+    (staged / backup.MANIFEST_FILENAME).write_text(json.dumps(manifest))
+
+    (root / "state").mkdir()
+    (root / "state/demo-config.json").write_text(json.dumps({
+        "demo": True, "instance_id": "synthetic-restored-demo",
+        "project_path": str(target), "allowed_binding_roots": [str(tmp_path)],
+    }))
+    job_id = "rst_0123456789abcdef"
+    restore_activation.activate(
+        root, staged, job_id=job_id, backup_id="backup-synthetic", manifest=manifest,
+    )
+    if bind:
+        plan = local_tools.plan_tool_binding(
+            root, "codex-app", project_path=target, restore_job_id=job_id,
+            source_project_id=source_id,
+        )
+        local_tools.apply_tool_binding(root, plan["plan_hash"])
+    return root, target, source_id, event_path.relative_to(source), job_id
+
+
+def test_restored_history_uses_approved_identity_and_snapshot_hash(tmp_path):
+    root, _target, source_id, _relative, _job_id = _restored_demo_with_history(tmp_path)
+    from flowmory import evidence, memory_federation, recall
+    from flowmory.user_scope import ensure_user_scope
+
+    event_path = root / "raw/events/processed/2026-10-19/synthetic-restored-event.json"
+    event = json.loads(event_path.read_text())
+    digest = evidence.event_content_sha256(event)
+    owner_id = ensure_user_scope(root, create=False)
+
+    status = demo_workflow.runtime_status(root)
+    assert status["project"]["id"] == source_id
+    accepted_root, project = demo_workflow._demo(root)
+    assert accepted_root == root.resolve()
+    assert project["id"] == source_id
+    collected = demo_workflow.workflow_collect(root)
+    assert collected["status"] == "collected"
+    assert collected["candidate_count"] == 0  # One observation is not enough to infer a workflow.
+    assert (root / "raw/events/processed/2026-10-19/synthetic-restored-event.json").is_file()
+    assert evidence.resolve_processed_event(
+        root, event_id=event["event_id"], content_sha256=digest,
+        owner_id=owner_id, project_id=source_id,
+    )[0] == event_path
+    assert [row["event_id"] for row in recall._load_events(root, source_id, include_cross_project=False)] == [
+        event["event_id"]
+    ]
+    assert event["event_id"] in memory_federation._admitted_events(root, owner_id=owner_id)
+
+
+def test_restored_history_rejects_tampering_after_activation(tmp_path):
+    root, _target, _source_id, relative, _job_id = _restored_demo_with_history(tmp_path)
+    event_path = root / "raw/events" / relative.relative_to("raw/events")
+    event = json.loads(event_path.read_text())
+    event["task"] = "Modified after restore"
+    event_path.write_text(json.dumps(event))
+
+    with pytest.raises(ValueError, match="unauthorized project"):
+        demo_workflow._demo(root)
+
+
+def test_restored_history_requires_human_applied_binding(tmp_path):
+    root, _target, _source_id, _relative, _job_id = _restored_demo_with_history(tmp_path, bind=False)
+
+    with pytest.raises(ValueError, match="unauthorized project"):
+        demo_workflow._demo(root)
 
 
 def test_demo_does_not_publish_copied_personal_snapshots(demo):

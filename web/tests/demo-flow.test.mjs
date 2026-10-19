@@ -53,6 +53,7 @@ async function appHarness(respond = () => undefined, wallet = undefined) {
     if (path === '/api/workflow/status') return { recent_results: [] };
     if (path === '/api/unified/status' || path.startsWith('/api/unified/status?')) return snapshot();
     if (path === '/api/workflow/candidates') return { items: [] };
+    if (path === '/api/restore/jobs') return { jobs: [] };
     if (path === '/api/vault/status') return { initialized: false, unlocked: false };
     if (path === '/api/tools/resolve') return { input: '/tmp/demo/calculator', resolved_path: '/tmp/demo/calculator', kind: 'project', can_write_config: true, matched_tools: [] };
     if (path === '/api/tools/register') return { input: '/tmp/demo/calculator', resolved_path: '/tmp/demo/calculator', matched_tools: [], management_status: 'registered', detail: 'Local location registered; an adapter is still required.' };
@@ -141,7 +142,9 @@ test('disconnected refresh clears tool success and blocks all demo writes', asyn
 
 test('collection, human review and publishing stay distinct; context preview never supplies host proof', async () => {
   const candidate = { id: 'analysis:pending-1', kind: 'analysis', state: 'pending', statement: 'example project fact', evidence_ids: ['event-a'], project_ids: ['demo-project'], can_review: true };
-  const app = await appHarness(path => path === '/api/workflow/candidates' ? { items: [candidate] } : undefined);
+  const handoffMarkdown = '# Flowmory Context\n\n## Active Handoff\n- continuation_ref: task://task-1/resume\n- decisions:\n  - keep the existing interface';
+  const app = await appHarness(path => path === '/api/workflow/candidates' ? { items: [candidate] } :
+    path === '/api/workflow/context-preview' ? { status: 'prepared', markdown: handoffMarkdown, release_id: 'release-handoff' } : undefined);
   await app.click('整理本轮结果');
   assert.equal(app.calls.filter(call => call.path === '/api/unified/publish').length, 0);
   await app.click('接受候选');
@@ -149,7 +152,10 @@ test('collection, human review and publishing stay distinct; context preview nev
   await app.click('发布已准入内容');
   assert.equal(app.calls.filter(call => call.path === '/api/unified/publish').length, 1);
   const tree = await app.click('预览续接上下文');
-  assert.ok(app.text(tree).includes('pending generator test'));
+  assert.ok(app.text(tree).includes('task://task-1/resume'));
+  assert.ok(app.text(tree).includes('keep the existing interface'));
+  assert.ok(app.text(tree).includes(en('接续状态：') + en('已准备')));
+  assert.ok(app.text(tree).includes('release-handoff'));
   assert.ok(app.text(tree).includes(en('预览不会启动原生会话，也不代表已读回或已使用。')));
   assert.equal(app.calls.filter(call => call.path.includes('host-proof')).length, 0);
 });
@@ -252,9 +258,23 @@ test('an expired current version retains a readable historical completion', asyn
 const backupRecord = { status: 'complete', backup_id: 'bk_example', byte_size: 123, snapshot_hash: 'abcd1234', manifest: { total_files: 2 } };
 async function localHarness(respond = () => undefined) {
   let initialized = false;
+  let restoreJob = null;
   const app = await appHarness((path, options, calls) => {
     const custom = respond(path, options, calls);
-    if (custom !== undefined) return custom;
+    if (custom !== undefined) {
+      if (path === '/api/restore/prepare') restoreJob = {
+        restore_job_id: custom.job_id, job_id: custom.job_id, backup_id: 'bk_example', status: 'staged',
+        evidence: { manual_report: null, native_readback: { verified: false, evidence: null }, history: { activation_receipt: null, rollback_receipt: null } },
+      };
+      if (path === '/api/restore/activate' && restoreJob && custom.status === 'awaiting_host_readback') {
+        restoreJob = { ...restoreJob, status: custom.status, activated_at: '2026-10-18T00:00:00Z',
+          evidence: { ...restoreJob.evidence, history: { activation_receipt: { type: 'historical_activation_receipt', activated_at: '2026-10-18T00:00:00Z', files_restored: custom.files_restored }, rollback_receipt: null } } };
+      }
+      if (path === '/api/restore/verify-readback' && restoreJob && custom.evidence_type === 'manual_report') {
+        restoreJob = { ...restoreJob, evidence: { ...restoreJob.evidence, manual_report: { ...JSON.parse(options.body), reported_at: '2026-10-18T00:01:00Z' } } };
+      }
+      return custom;
+    }
     if (path === '/api/tools/discover') return { ...discovery(), capabilities: { manual_registration: true, wallet_login: false, backup: true, restore: true } };
     if (path === '/api/auth/local') return { token: 'synthetic-token', wallet: 'local:synthetic', kind: 'local' };
     if (path === '/api/auth/me') return { wallet: 'local:synthetic', kind: 'local' };
@@ -263,7 +283,13 @@ async function localHarness(respond = () => undefined) {
     if (path === '/api/vault/setup') { initialized = true; return { vault_id: 'vlt_synthetic', recovery_code: 'LWM1-synthetic' }; }
     if (path === '/api/vault/unlock') return { vault_id: 'vlt_synthetic', key_handle: 'opaque-key-handle' };
     if (path === '/api/backup/create') return backupRecord;
-    if (path === '/api/restore/prepare') return { job_id: 'rst_example', status: 'staged', files_count: 2, bundle_sha256: 'example-hash' };
+    if (path === '/api/restore/prepare') {
+      restoreJob = { restore_job_id: 'rst_example', job_id: 'rst_example', backup_id: 'bk_example', status: 'staged',
+        evidence: { manual_report: null, native_readback: { verified: false, evidence: null }, history: { activation_receipt: null, rollback_receipt: null } } };
+      return { job_id: 'rst_example', status: 'staged', files_count: 2, bundle_sha256: 'example-hash' };
+    }
+    if (path === '/api/restore/jobs') return { jobs: restoreJob ? [{ restore_job_id: restoreJob.restore_job_id, backup_id: restoreJob.backup_id, status: restoreJob.status }] : [] };
+    if (path.startsWith('/api/restore/jobs/')) return restoreJob && path.endsWith(restoreJob.restore_job_id) ? restoreJob : new Error('Restore job not found');
     return undefined;
   });
   app.nodes(app.render(), node => node.props?.['data-step'] === 3)[0].props.onClick(); await app.flush();
@@ -464,6 +490,100 @@ test('activation refreshes available backup records instead of retaining nonexis
   assert.ok(app.button(app.render(), 'Activated'));
 });
 
+test('a fresh local session reloads durable restore jobs and keeps manual, native, and transaction evidence separate', async () => {
+  const first = { restore_job_id: 'rst_first', backup_id: 'bk_first', status: 'awaiting_host_readback',
+    evidence: { manual_report: { tool_id: 'cursor', session_id: 'manual-session', marker: 'human marker', reported_at: '2026-10-18T00:00:00Z' },
+      native_readback: { verified: false, evidence: null },
+      history: { activation_receipt: { type: 'historical_activation_receipt', activated_at: '2026-10-18T00:00:00Z', files_restored: 2 }, rollback_receipt: null } } };
+  const second = { restore_job_id: 'rst_second', backup_id: 'bk_second', status: 'staged',
+    evidence: { manual_report: null, native_readback: { verified: false, evidence: null }, history: { activation_receipt: null, rollback_receipt: null } } };
+  const app = await localHarness(path => path === '/api/restore/jobs' ? { jobs: [
+    { restore_job_id: first.restore_job_id, backup_id: first.backup_id, status: first.status },
+    { restore_job_id: second.restore_job_id, backup_id: second.backup_id, status: second.status },
+  ] } : path === '/api/restore/jobs/rst_first' ? first : path === '/api/restore/jobs/rst_second' ? second : undefined);
+  const panel = () => app.nodes(app.render(), node => node.props?.id === 'restore-jobs')[0];
+  assert.ok(app.calls.some(call => call.path === '/api/restore/jobs'), 'sign-in reloads the persisted job index');
+  assert.ok(app.calls.some(call => call.path === '/api/restore/jobs/rst_first'), 'the selected job detail is read');
+  assert.equal(app.nodes(panel(), node => node.props?.id === 'restore-job-select')[0].props.value, 'rst_first');
+  for (const expected of ['human report, not proof of native readback', 'No trusted native readback evidence', 'historical transaction data', 'manual-session']) {
+    assert.ok(app.text(panel()).includes(expected), expected);
+  }
+  assert.ok(!app.text(panel()).includes('Verified with native evidence'));
+
+  app.nodes(panel(), node => node.props?.id === 'restore-job-select')[0].props.onChange({ target: { value: 'rst_second' } });
+  await app.flush();
+  assert.ok(app.calls.some(call => call.path === '/api/restore/jobs/rst_second'), 'selecting a different job reads its durable detail');
+  assert.ok(app.text(panel()).includes('No manual report has been recorded.'));
+  assert.ok(app.text(panel()).includes('No activation receipt exists.'));
+  assert.ok(!app.text(panel()).includes('manual-session'));
+});
+
+test('a fresh local session can resume project binding and report each selected restore job independently', async () => {
+  const makeJob = (restore_job_id, sourceId, manual_report = null) => ({
+    restore_job_id, backup_id: `bk_${restore_job_id}`, status: 'awaiting_host_readback', files_restored: 2,
+    evidence: { manual_report, native_readback: { verified: false, evidence: null },
+      history: { activation_receipt: { type: 'historical_activation_receipt', activated_at: '2026-10-18T00:00:00Z', files_restored: 2 }, rollback_receipt: null } },
+    sourceId,
+  });
+  const jobs = new Map([
+    ['rst_first', makeJob('rst_first', 'source-project-one')],
+    ['rst_second', makeJob('rst_second', 'source-project-two')],
+  ]);
+  const app = await localHarness((path, options) => {
+    if (path === '/api/restore/jobs') return { jobs: [...jobs.values()].map(({ restore_job_id, backup_id, status }) => ({ restore_job_id, backup_id, status })) };
+    if (path.startsWith('/api/restore/jobs/')) return jobs.get(path.split('/').pop()) || new Error('Restore job not found');
+    if (path.startsWith('/api/restore/projects?restore_job_id=')) {
+      const jobId = decodeURIComponent(path.split('=').pop());
+      const job = jobs.get(jobId);
+      return { restore_job_id: jobId, projects: [{ project_id: job.sourceId, label: job.sourceId }] };
+    }
+    if (path === '/api/tools/plan') return { ...plan(), restore_job_id: options.body && JSON.parse(options.body).restore_job_id,
+      source_project_id: options.body && JSON.parse(options.body).source_project_id };
+    if (path === '/api/restore/verify-readback') {
+      const report = JSON.parse(options.body);
+      const job = jobs.get(report.restore_job_id);
+      job.evidence.manual_report = { ...report, reported_at: '2026-10-18T00:01:00Z' };
+      return { status: 'awaiting_host_readback', verified: false, evidence_type: 'manual_report' };
+    }
+    return undefined;
+  });
+
+  const binding = () => app.nodes(app.render(), node => node.props?.id === 'restore-binding')[0];
+  assert.ok(binding(), 'an activated durable job restores the binding panel after a fresh local login');
+  assert.equal(app.nodes(binding(), node => node.props?.id === 'restore-source-project')[0].props.value, 'source-project-one');
+  app.nodes(binding(), node => node.props?.id === 'restore-target-tool')[0].props.onChange({ target: { value: 'claude-code' } }); await app.flush();
+  const preview = app.nodes(binding(), node => node.props?.id === 'restore-preview')[0];
+  assert.equal(preview.props.disabled, false);
+  preview.props.onClick(); await app.flush();
+  assert.deepEqual(app.calls.find(call => call.path === '/api/tools/plan').body, {
+    tool_id: 'claude-code', project_path: '/tmp/demo/calculator',
+    restore_job_id: 'rst_first', source_project_id: 'source-project-one',
+  });
+
+  const setReportField = async (id, value) => {
+    const input = app.nodes(app.render(), node => node.props?.id === id)[0];
+    input.props.onChange({ target: { value } });
+    await app.flush();
+  };
+  assert.ok(app.nodes(app.render(), node => node.props?.id === 'readback-form')[0]);
+  await setReportField('readback-tool', 'claude-code');
+  await setReportField('readback-session', 'session-one');
+  await setReportField('readback-marker', 'marker-one');
+  app.nodes(app.render(), node => node.props?.id === 'readback-form')[0].props.onSubmit({ preventDefault() {} }); await app.flush();
+  assert.ok(!app.nodes(app.render(), node => node.props?.id === 'readback-form').length, 'the saved report belongs to the first job');
+
+  const selector = app.nodes(app.render(), node => node.props?.id === 'restore-job-select')[0];
+  selector.props.onChange({ target: { value: 'rst_second' } }); await app.flush();
+  assert.ok(binding(), 'the second activated job also restores its binding panel');
+  const secondForm = app.nodes(app.render(), node => node.props?.id === 'readback-form')[0];
+  assert.ok(secondForm, 'a second unreported job keeps its own report form available');
+  assert.equal(app.nodes(secondForm, node => node.props?.id === 'readback-tool')[0].props.disabled, false);
+  await setReportField('readback-tool', 'codex');
+  await setReportField('readback-session', 'session-two');
+  await setReportField('readback-marker', 'marker-two');
+  assert.equal(app.nodes(app.render(), node => node.props?.type === 'submit' && app.text(node) === en('登记人工报告'))[0].props.disabled, false);
+});
+
 
 // A successful HTTP envelope must not turn a pending/invalid restore into success.
 test('restore preparation requires a staged job before activation is available', async () => {
@@ -489,7 +609,7 @@ test('restore activation requires the awaiting-host-readback state', async () =>
 test('a manual readback report preserves the pending native-proof boundary', async () => {
   const app = await localHarness(path => path === '/api/restore/activate' ?
     { status: 'awaiting_host_readback', files_restored: 2, tools_rebound: ['codex'] } :
-    path === '/api/restore/verify-readback' ? { status: 'awaiting_host_readback', verified: false } : undefined);
+    path === '/api/restore/verify-readback' ? { status: 'awaiting_host_readback', verified: false, evidence_type: 'manual_report' } : undefined);
   app.nodes(app.render(), node => node.props?.['data-step'] === 4)[0].props.onClick(); await app.flush();
   app.nodes(app.render(), node => node.props?.id === 'restore-code')[0].props.onChange({ target: { value: 'LWM1-synthetic' } }); await app.flush();
   await app.click('Prepare & verify restore'); await app.click('Confirm & activate');
@@ -503,6 +623,7 @@ test('a manual readback report preserves the pending native-proof boundary', asy
     { restore_job_id: 'rst_example', tool_id: 'codex', marker: 'fixture marker', session_id: 'native-session' });
   assert.ok(app.text(app.render()).includes('Manual report recorded; native readback is still pending.'));
   assert.ok(!app.text(app.render()).includes('Native readback verified'));
+  assert.ok(app.text(app.render()).includes('Recorded; this is a human report, not proof of native readback.'));
 });
 
 test('locking access explicitly invalidates the opaque vault handle before revoking the session', async () => {

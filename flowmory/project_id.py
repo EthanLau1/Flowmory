@@ -7,8 +7,8 @@ single project so its memory entries can be merged. Resolution order:
 2. Otherwise the git toplevel absolute path → ``local-<sha1-hex-16>``.
 3. Otherwise the absolute path itself → ``adhoc-<sha1-hex-16>``.
 
-Results are cached in ``<root>/state/project-map.json`` so the same
-project always maps to the same id within a wiki.
+Resolved identities are cached in ``<root>/state/project-map.json``. Explicit
+restore bindings live in ``approved-project-map.json`` and take precedence.
 """
 
 from __future__ import annotations
@@ -20,6 +20,8 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+from flowmory.runtime_lock import runtime_locked
 
 GIT_REMOTE_SSH = re.compile(r"git@[^:]+:(.+?)(?:\.git)?/?$")
 GIT_REMOTE_HTTPS = re.compile(r"https?://[^/]+/(.+?)(?:\.git)?/?$")
@@ -124,6 +126,10 @@ def _cache_path(root: Path) -> Path:
     return (root / "state" / "project-map.json").resolve()
 
 
+def _approved_cache_path(root: Path) -> Path:
+    return (root / "state" / "approved-project-map.json").resolve()
+
+
 def load_project_map(root: Path) -> dict[str, str]:
     path = _cache_path(root)
     if not path.is_file():
@@ -135,6 +141,30 @@ def load_project_map(root: Path) -> dict[str, str]:
     if not isinstance(data, dict):
         return {}
     return {str(k): str(v) for k, v in data.items()}
+
+
+def load_approved_project_map(root: Path) -> dict[str, str]:
+    path = _approved_cache_path(root)
+    if not path.is_file():
+        return {}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+    if not isinstance(data, dict):
+        return {}
+    return {str(k): str(v) for k, v in data.items()}
+
+
+def approved_project_for_path(root: Path, path: str | Path) -> str | None:
+    """Find a user-approved identity for this directory or one of its parents."""
+    target = Path(path).expanduser().resolve()
+    approved = load_approved_project_map(root)
+    for candidate in (target, *target.parents):
+        project_id = approved.get(str(candidate))
+        if project_id:
+            return project_id
+    return None
 
 
 def save_project_map(root: Path, mapping: dict[str, str]) -> Path:
@@ -149,42 +179,61 @@ def save_project_map(root: Path, mapping: dict[str, str]) -> Path:
     return path
 
 
+def save_approved_project_map(root: Path, mapping: dict[str, str]) -> Path:
+    path = _approved_cache_path(root)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(path.suffix + ".tmp")
+    tmp.write_text(
+        json.dumps(dict(sorted(mapping.items())), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    tmp.replace(path)
+    return path
+
+
+@runtime_locked
 def record_project(root: Path, path: str | Path) -> ProjectIdResolution:
     """Resolve + persist a project id for ``path``."""
 
     project_root = resolve_project_root(path)
-    resolution = resolve_project_id(project_root)
-    cache = load_project_map(root)
     key = str(project_root)
-    if cache.get(key) != resolution.project_id:
-        cache[key] = resolution.project_id
-        save_project_map(root, cache)
+    resolution = resolve_project_id(project_root)
+    approved_id = load_approved_project_map(root).get(key)
+    if approved_id:
+        # Explicit user approval survives moves and Git remote changes.
+        return ProjectIdResolution(approved_id, resolution.kind, resolution.remote, resolution.toplevel)
+    cache = load_project_map(root)
+    cache[key] = resolution.project_id
+    save_project_map(root, cache)
     return resolution
 
 
+@runtime_locked
 def ensure_project_id(
     root: Path,
     payload: dict[str, Any],
 ) -> dict[str, Any]:
-    """Mutate ``payload`` in place to fill ``project_id`` if missing.
+    """Mutate ``payload`` in place to fill or canonicalize ``project_id``.
 
-    When the caller already supplied a stable ``project_id`` we still
-    persist the ``path → id`` mapping in ``state/project-map.json`` so
-    that downstream consumers (context rendering, project-aware MCP
-    tools) can locate the right project page without re-deriving the id
-    from git.  Without this bridge the same path can resolve to two
-    different ids (cached caller's id vs. fresh git sha).
+    Persist a caller-supplied ID in the ordinary cache, but only an explicit
+    approved mapping canonicalizes incoming events across tools.
     """
 
     project_path = payload.get("project_path") or ""
     if not project_path:
         return payload
     provided_id = payload.get("project_id")
+    key = str(Path(project_path).expanduser().resolve())
 
     if provided_id:
-        cache = load_project_map(root)
-        key = str(Path(project_path).expanduser().resolve())
-        if cache.get(key) != str(provided_id):
+        approved_id = approved_project_for_path(root, project_path)
+        if approved_id:
+            payload["project_id"] = approved_id
+        else:
+            cache = load_project_map(root)
+            current_id = cache.get(key)
+            if current_id == str(provided_id):
+                return payload
             cache[key] = str(provided_id)
             save_project_map(root, cache)
         return payload
@@ -196,10 +245,13 @@ def ensure_project_id(
 
 __all__ = [
     "ProjectIdResolution",
+    "approved_project_for_path",
     "ensure_project_id",
+    "load_approved_project_map",
     "load_project_map",
     "record_project",
     "resolve_project_id",
     "resolve_project_root",
+    "save_approved_project_map",
     "save_project_map",
 ]

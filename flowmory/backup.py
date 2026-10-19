@@ -24,6 +24,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from flowmory.runtime_lock import runtime_locked
+
 SAFE_DIRS: tuple[str, ...] = ("wiki", "projects", "state", "raw")
 EXCLUDE_REL_PATHS: tuple[str, ...] = (
     "state/wallet-auth.json",
@@ -208,6 +210,7 @@ def _is_safe_file(rel_path: str) -> bool:
     return True
 
 
+@runtime_locked
 def create_backup_manifest(root: Path) -> dict[str, Any]:
     """Scan whitelisted SAFE_DIRS and compute a deterministic SHA-256 manifest."""
     root = root.resolve()
@@ -249,6 +252,7 @@ def create_backup_manifest(root: Path) -> dict[str, Any]:
     }
 
 
+@runtime_locked
 def create_backup_bundle(root: Path) -> dict[str, Any]:
     """Package SAFE_DIRS into an un-truncated tar.gz bundle with manifest.
 
@@ -338,6 +342,7 @@ def create_backup_bundle(root: Path) -> dict[str, Any]:
     }
 
 
+@runtime_locked
 def save_encrypted_backup(
     root: Path,
     *,
@@ -421,6 +426,7 @@ def list_backups(root: Path, wallet: str | None = None) -> list[dict[str, Any]]:
         return []
 
 
+@runtime_locked
 def restore_backup(
     root: Path,
     *,

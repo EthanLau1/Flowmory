@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Iterable, Literal
 
 from flowmory.privacy import SECRET_PATTERNS
+from flowmory.runtime_lock import runtime_locked
 
 
 def timestamp_key(value: str) -> datetime:
@@ -566,6 +567,7 @@ def _is_lifecycle_only_page(text: str) -> bool:
     )
 
 
+@runtime_locked
 def prune_empty_pages(root: Path) -> list[Path]:
     """Remove project pages that contain no durable work evidence."""
 
@@ -584,6 +586,7 @@ def prune_empty_pages(root: Path) -> list[Path]:
     return removed
 
 
+@runtime_locked
 def append_event(root: Path, event: dict[str, Any]) -> Path | None:
     """Apply an event to the project's wiki page and return the path."""
 
@@ -749,6 +752,7 @@ def _add_event_entries(
         sections.setdefault(addition.section, []).append(addition)
 
 
+@runtime_locked
 def normalize_existing_pages(root: Path) -> list[Path]:
     """Re-emit every project page so old block-list ``tags:`` blocks become
     inline YAML lists and the schema validator stops complaining.
@@ -895,18 +899,43 @@ def load_processed_events(
     append-only source of truth.
     """
 
+    root = root.resolve()
     base = processed_events_dir(root)
     if not base.is_dir():
         return ()
+    try:
+        base_resolved = base.resolve(strict=True)
+        base_resolved.relative_to(root)
+    except (OSError, ValueError):
+        return ()
+    if any(
+        candidate.is_symlink()
+        for candidate in (base, *base.parents)
+        if candidate != root and candidate.is_relative_to(root)
+    ):
+        return ()
+
     loaded: list[tuple[Path, dict[str, Any]]] = []
     for path in sorted(base.rglob("*.json")):
         try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
+            candidate = path
+            unsafe = False
+            while candidate != root and candidate.is_relative_to(root):
+                if candidate.is_symlink():
+                    unsafe = True
+                    break
+                candidate = candidate.parent
+            if unsafe:
+                continue
+            resolved_path = path.resolve(strict=True)
+            resolved_path.relative_to(root)
+            resolved_path.relative_to(base_resolved)
+            payload = json.loads(resolved_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
         if not isinstance(payload, dict):
             continue
-        loaded.append((path, payload))
+        loaded.append((resolved_path, payload))
     loaded.sort(
         key=lambda item: (
             timestamp_key(str(item[1].get("timestamp") or "")),
@@ -977,6 +1006,7 @@ def _is_generated_project_page(text: str) -> bool:
     return "type: project" in head and "project_id:" in head
 
 
+@runtime_locked
 def reconcile_forgotten_event(root: Path, project_id: str, event_id: str) -> bool:
     """Remove source-backed page text without replacing human-authored content."""
 
@@ -1026,6 +1056,7 @@ def reconcile_forgotten_event(root: Path, project_id: str, event_id: str) -> boo
     return True
 
 
+@runtime_locked
 def rebuild_project_pages(
     root: Path,
     project_id: str | None = None,

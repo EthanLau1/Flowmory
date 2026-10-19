@@ -22,6 +22,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
+from flowmory.runtime_lock import runtime_locked
+
 
 HANDOFFS_DIR = Path("state/handoffs")
 ACTIVE_POINTER = "active.json"
@@ -47,6 +49,7 @@ class HandoffPacket:
     risks: tuple[str, ...] = ()
     open_questions: tuple[str, ...] = ()
     next_action: str = ""
+    continuation_ref: str = ""
     source_tool: str = ""
     evidence_ids: tuple[str, ...] = ()
     created_at: str = ""
@@ -72,6 +75,7 @@ class HandoffPacket:
             risks=tuple(payload.get("risks") or ()),
             open_questions=tuple(payload.get("open_questions") or ()),
             next_action=str(payload.get("next_action") or ""),
+            continuation_ref=str(payload.get("continuation_ref") or ""),
             source_tool=str(payload.get("source_tool") or ""),
             evidence_ids=tuple(payload.get("evidence_ids") or ()),
             created_at=str(payload.get("created_at") or _now()),
@@ -176,6 +180,7 @@ def list_handoffs(root: Path, *, project_id: str | None = None) -> tuple[Handoff
     return tuple(out)
 
 
+@runtime_locked
 def create_handoff(
     root: Path,
     *,
@@ -191,6 +196,7 @@ def create_handoff(
     risks: Iterable[str] = (),
     open_questions: Iterable[str] = (),
     next_action: str = "",
+    continuation_ref: str = "",
     evidence_ids: Iterable[str] = (),
 ) -> HandoffPacket:
     """Create and persist a new handoff for ``project_id``.
@@ -212,6 +218,7 @@ def create_handoff(
     risks = _bounded_items(risks, field="risks")
     open_questions = _bounded_items(open_questions, field="open_questions")
     evidence_ids = _bounded_items(evidence_ids, field="evidence_ids")
+    continuation_ref = _bounded_text(continuation_ref, field="continuation_ref")
     supersedes = _bounded_text(supersedes, field="supersedes") or None
     current = load_active(root, project_id=project_id)
     if current is not None and supersedes != current.handoff_id:
@@ -233,6 +240,7 @@ def create_handoff(
         risks=tuple(risks),
         open_questions=tuple(open_questions),
         next_action=next_action,
+        continuation_ref=continuation_ref,
         source_tool=source_tool,
         evidence_ids=tuple(evidence_ids),
         created_at=_now(),
@@ -246,6 +254,7 @@ def create_handoff(
     return packet
 
 
+@runtime_locked
 def create_handoff_from_summary(
     root: Path,
     *,
@@ -287,12 +296,14 @@ def create_handoff_from_summary(
         risks=_summary_items(summary, "risks"),
         open_questions=_summary_items(summary, "open_questions"),
         next_action=summary.get("next_action", ""),
+        continuation_ref=summary.get("continuation_ref", ""),
         source_tool=source_tool,
         evidence_ids=evidence,
         supersedes=supersedes,
     )
 
 
+@runtime_locked
 def append_handoff_evidence(
     root: Path, *, handoff_id: str, evidence_ids: Iterable[str]
 ) -> HandoffPacket:
@@ -339,6 +350,7 @@ def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
         raise
 
 
+@runtime_locked
 def ack_handoff(root: Path, *, handoff_id: str, target_tool: str) -> HandoffPacket:
     """Record that ``target_tool`` read this handoff.
 
@@ -365,6 +377,7 @@ def ack_handoff(root: Path, *, handoff_id: str, target_tool: str) -> HandoffPack
     return packet
 
 
+@runtime_locked
 def close_handoff(root: Path, *, handoff_id: str) -> HandoffPacket:
     """Close a handoff: the active pointer is cleared and the packet is sealed.
 
@@ -401,6 +414,8 @@ def render_handoff_markdown(packet: HandoffPacket) -> str:
     ]
     if packet.supersedes:
         lines.append(f"- Supersedes: `{packet.supersedes}`")
+    if packet.continuation_ref:
+        lines.append(f"- Continuation reference: `{packet.continuation_ref}`")
     if packet.closed_at:
         lines.append(f"- Closed: {packet.closed_at}")
     if packet.objective:

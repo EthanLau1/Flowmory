@@ -38,6 +38,7 @@ from flowmory.structured_candidates import seed_analysis_candidates as seed_anal
 from flowmory.tool_registry import ToolRegistry, default_registry
 from flowmory.registry import load as load_projects
 from flowmory.watch import render_watch_report, run_watch
+from flowmory.runtime_lock import runtime_locked, subprocess_options
 
 
 @dataclass(frozen=True)
@@ -141,7 +142,9 @@ def _run_adapter(name: str, module: str, root: Path, extra: tuple[str, ...]) -> 
         if project_path is not None:
             args.extend(["--project", project_path])
         try:
-            result = subprocess.run(args, capture_output=True, text=True, timeout=60)
+            result = subprocess.run(
+                args, capture_output=True, text=True, timeout=60, **subprocess_options(root)
+            )
         except (OSError, subprocess.TimeoutExpired) as exc:
             return 1, f"adapter {name}: {exc}"
         statuses.append(result.returncode)
@@ -219,6 +222,7 @@ def _sweep_shell_events(root: Path) -> int:
                     capture_output=True,
                     text=True,
                     timeout=30,
+                    **subprocess_options(root),
                 )
                 rc |= result.returncode
                 if result.returncode == 0:
@@ -809,6 +813,7 @@ def _run_cycle_unlocked(root: Path) -> int:
     return max(code, 1) if exit_state == "human_required" else code
 
 
+@runtime_locked
 def run_cycle(root: Path) -> int:
     """Run one bounded collection cycle behind the shared cycle writer lock."""
 

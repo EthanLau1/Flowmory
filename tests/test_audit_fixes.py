@@ -155,26 +155,27 @@ def test_host_readback_proof_cannot_be_forged(tmp_path):
         )
 
     # Create dummy job in staged state (not yet activated)
-    gateway._RESTORE_JOBS["rst_mock"] = {"restore_job_id": "rst_mock", "status": "staged", "_root": str(root.resolve()), "_wallet": address}
+    job_id = "rst_0123456789abcdef"
+    gateway._RESTORE_JOBS[job_id] = {"restore_job_id": job_id, "status": "staged", "_root": str(root.resolve()), "_wallet": address}
     with pytest.raises(ValueError, match="not awaiting host readback"):
         gateway._dispatch(
             root,
             "POST",
             "/api/restore/verify-readback",
             {},
-            {"restore_job_id": "rst_mock", "tool_id": "cursor", "marker": "test", "session_id": "s1"},
+            {"restore_job_id": job_id, "tool_id": "cursor", "marker": "test", "session_id": "s1"},
             auth_header=auth_header,
         )
 
     # Advance to awaiting_host_readback, but without marker existing in data
-    gateway._RESTORE_JOBS["rst_mock"]["status"] = "awaiting_host_readback"
+    gateway._RESTORE_JOBS[job_id]["status"] = "awaiting_host_readback"
     with pytest.raises(ValueError, match="does not exist in restored data"):
         gateway._dispatch(
             root,
             "POST",
             "/api/restore/verify-readback",
             {},
-            {"restore_job_id": "rst_mock", "tool_id": "cursor", "marker": "nonexistent_marker", "session_id": "s1"},
+            {"restore_job_id": job_id, "tool_id": "cursor", "marker": "nonexistent_marker", "session_id": "s1"},
             auth_header=auth_header,
         )
 

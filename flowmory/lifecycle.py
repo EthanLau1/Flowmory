@@ -21,6 +21,7 @@ from flowmory import capabilities, context, inbox
 from flowmory.capability_proof import validate_host_proof
 from flowmory.events import make_event
 from flowmory.project_id import record_project, resolve_project_root
+from flowmory.runtime_lock import runtime_locked
 from flowmory.tool_registry import ToolRegistry
 
 
@@ -198,6 +199,7 @@ def _submit_work(root: Path, event: dict[str, Any], source: str) -> None:
     project_memory.append_event(root, event)
 
 
+@runtime_locked
 @_idempotent("start")
 def start(
     root: Path,
@@ -225,6 +227,8 @@ def start(
     )
     canonical_tool = str(payload["tool"])
     report = context.build(root, tool=canonical_tool, project_path=payload["project_path"])
+    published_memory = report.data.get("unified_memory")
+    release_id = published_memory.get("release_id") if isinstance(published_memory, dict) else None
     delivery = {
         "format": "markdown", "context_sha256": hashlib.sha256(report.markdown.encode()).hexdigest(),
         "project_id": payload["project_id"], "stage": "prepared-for-host",
@@ -235,6 +239,8 @@ def start(
             "opencode": "experimental.chat.system.transform",
         }.get(canonical_tool, "bridge-return-only"),
     }
+    if isinstance(release_id, str) and release_id:
+        delivery["release_id"] = release_id
     payload["source"]["delivery"] = delivery
     inbox.submit_event(root, payload)
     capabilities.record(
@@ -250,6 +256,7 @@ def start(
     return LifecycleResult(payload["project_path"], payload["project_id"], event_path, report.markdown)
 
 
+@runtime_locked
 @_idempotent("stop")
 def stop(
     root: Path,

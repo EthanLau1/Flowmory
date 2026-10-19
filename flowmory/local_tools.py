@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Any
 
 from flowmory import hub_service
+from flowmory.runtime_lock import runtime_locked
 from flowmory.tool_registry import ToolRegistry
 
 MANUAL_FILE = Path("state/manual-tools.json")
@@ -28,7 +29,7 @@ _LOCK = threading.RLock()
 
 
 def _now_iso() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
+    return datetime.now(timezone.utc).astimezone().isoformat(timespec="microseconds")
 
 
 def _load(root: Path) -> list[dict]:
@@ -283,6 +284,254 @@ def _binding_files(root: Path, tool_id: str, project: Path) -> tuple[str, list[P
     return canonical, files
 
 
+def _restore_binding_receipt(root: Path, restore_job_id: str) -> tuple[Path, dict[str, Any]]:
+    """Read durable local activation evidence for an approved restored snapshot."""
+    if not isinstance(restore_job_id, str) or not re.fullmatch(r"rst_[0-9a-f]{16}", restore_job_id):
+        raise ValueError("Invalid restore_job_id")
+    journal = root / ".restore-transaction.json"
+    if journal.exists() or journal.is_symlink():
+        raise ValueError("Restore transaction is pending; recover before binding a project")
+    receipt_path = root / ".restore-transactions" / restore_job_id / "activation.json"
+    _safe_file(root, receipt_path)
+    if not receipt_path.is_file() or receipt_path.stat().st_size > 4 * 1024 * 1024:
+        raise ValueError("A matching approved activation receipt is required")
+    try:
+        receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("A matching approved activation receipt is required") from exc
+    manifest = receipt.get("manifest") if isinstance(receipt, dict) else None
+    if (not isinstance(receipt, dict) or receipt.get("schema_version") != 1
+            or receipt.get("restore_job_id") != restore_job_id
+            or receipt.get("status") != "awaiting_host_readback"
+            or receipt.get("approved") is not True
+            or receipt.get("data_root") != str(root.resolve())
+            or not receipt.get("backup_id") or not receipt.get("activated_at")
+            or not isinstance(manifest, dict)
+            or not isinstance(manifest.get("file_hashes"), dict)):
+        raise ValueError("A matching approved activation receipt is required")
+    return receipt_path, receipt
+
+
+@runtime_locked
+def validated_restored_binding(root: Path, tool_id: str, restore_job_id: str) -> dict[str, Any]:
+    """Return a still-valid human-applied binding for one activated snapshot."""
+    root = root.resolve()
+    definition = ToolRegistry.load(root).resolve(tool_id)
+    if definition is None or not definition.enabled:
+        raise ValueError("Unknown or disabled tool binding")
+    canonical = definition.tool_id
+    receipt_path = _state_file(root, RECEIPTS_DIR / f"{canonical}.json")
+    if receipt_path.is_symlink() or not receipt_path.is_file() or receipt_path.stat().st_size > 1024 * 1024:
+        raise ValueError("A matching applied tool binding is required")
+    try:
+        binding = json.loads(receipt_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("A matching applied tool binding is required") from exc
+    if (not isinstance(binding, dict) or binding.get("tool_id") != canonical
+            or binding.get("status") != "configured"
+            or binding.get("restore_job_id") != restore_job_id):
+        raise ValueError("A matching applied tool binding is required")
+
+    activation_path, activation = _restore_binding_receipt(root, restore_job_id)
+    activation_hash = _file_hash(activation_path)
+    if binding.get("activation_receipt_sha256") not in (None, activation_hash):
+        raise ValueError("Restore activation changed after binding")
+    source_id = binding.get("source_project_id")
+    target_path = binding.get("target_project_path")
+    if (not isinstance(source_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", source_id)
+            or not isinstance(target_path, str)):
+        raise ValueError("Restored project binding is incomplete")
+    project = _safe_project(root, Path(target_path))
+    if str(project) != target_path or binding.get("target_path") != target_path:
+        raise ValueError("Restored project binding target changed")
+
+    from flowmory import project_id
+
+    map_path = _state_file(root, Path("state/project-map.json"))
+    approved_map_path = _state_file(root, Path("state/approved-project-map.json"))
+    mapping = project_id.load_project_map(root)
+    approved_mapping = project_id.load_approved_project_map(root)
+    if mapping.get(target_path) != source_id or approved_mapping.get(target_path) != source_id:
+        raise ValueError("Restored project binding is no longer approved")
+
+    plan_hash = binding.get("plan_hash")
+    if not isinstance(plan_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", plan_hash):
+        raise ValueError("Applied restore binding plan is missing")
+    plan_path = _state_file(root, PLANS_DIR / f"{plan_hash}.json")
+    if plan_path.is_symlink() or not plan_path.is_file() or plan_path.stat().st_size > 1024 * 1024:
+        raise ValueError("Applied restore binding plan is missing")
+    try:
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        raise ValueError("Applied restore binding plan is invalid") from exc
+    if not isinstance(plan, dict):
+        raise ValueError("Applied restore binding plan is invalid")
+    plan_payload = {key: value for key, value in plan.items() if key not in {"plan_hash", "plan_id"}}
+    if plan_payload.get("status") != "applied":
+        raise ValueError("Restore binding plan has not been applied")
+    plan_payload["status"] = "installation_planned"
+    original_hash = hashlib.sha256(json.dumps(plan_payload, sort_keys=True).encode()).hexdigest()
+    if (original_hash != plan_hash or plan.get("plan_hash") != plan_hash
+            or plan.get("root") != str(root) or plan.get("tool_id") != canonical
+            or plan.get("restore_job_id") != restore_job_id
+            or plan.get("source_project_id") != source_id
+            or plan.get("target_project_path") != target_path
+            or plan.get("project_path") != target_path
+            or plan.get("restore_receipt_sha256") != activation_hash
+            or binding.get("plan_hash") != plan_hash):
+        raise ValueError("Applied restore binding plan does not match its evidence")
+
+    _expected_tool, expected_files = _binding_files(root, canonical, project)
+    expected_paths = [str(path) for path in expected_files]
+    file_hashes = binding.get("file_hashes")
+    if (binding.get("written_files") != expected_paths or not isinstance(file_hashes, dict)
+            or set(file_hashes) != set(expected_paths)
+            or plan.get("files_to_write") != expected_paths):
+        raise ValueError("Bound tool configuration files changed")
+    for path in expected_files:
+        _safe_file(project, path)
+        if not isinstance(file_hashes.get(str(path)), str) or _file_hash(path) != file_hashes[str(path)]:
+            raise ValueError("Bound tool configuration changed after approval")
+    if _file_hash(map_path) is None or _file_hash(approved_map_path) is None:
+        raise ValueError("Approved restored project mapping is missing")
+    return binding
+
+
+@runtime_locked
+def restored_event_authorized(
+    root: Path, project: dict[str, str] | None, event_path: Path,
+) -> bool:
+    """Authorize old-path history only when the activated snapshot still proves it."""
+    root = root.resolve()
+    event_path = Path(event_path)
+    if (event_path.is_symlink() or not event_path.is_file()
+            or event_path.resolve() != event_path or not event_path.is_relative_to(root)):
+        return False
+    relative = event_path.relative_to(root).as_posix()
+    if not re.fullmatch(r"raw/events/(?:inbox|processed)/.+\.json", relative):
+        return False
+    try:
+        event = json.loads(event_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return False
+    if not isinstance(event, dict) or event.get("project_id") is None:
+        return False
+
+    from flowmory.user_scope import ensure_user_scope
+
+    # The activated snapshot is the provenance bridge across machines. Its
+    # archived owner may differ; the current root itself remains user-scoped.
+    ensure_user_scope(root, create=False)
+    directory = _state_file(root, RECEIPTS_DIR)
+    if directory.is_symlink() or not directory.is_dir():
+        return False
+    for receipt_path in sorted(directory.glob("*.json")):
+        if receipt_path.is_symlink() or receipt_path.stat().st_size > 1024 * 1024:
+            continue
+        try:
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            job_id = receipt.get("restore_job_id") if isinstance(receipt, dict) else None
+            tool_id = receipt.get("tool_id") if isinstance(receipt, dict) else None
+            if not isinstance(job_id, str) or not isinstance(tool_id, str):
+                continue
+            validated = validated_restored_binding(root, tool_id, job_id)
+            if ((project is not None and (
+                    validated.get("target_path") != project.get("path")
+                    or validated.get("source_project_id") != project.get("id")))
+                    or event.get("project_id") != validated.get("source_project_id")):
+                continue
+            _activation_path, activation = _restore_binding_receipt(root, job_id)
+            expected = activation.get("manifest", {}).get("file_hashes", {}).get(relative)
+            if isinstance(expected, str) and expected == _file_hash(event_path):
+                return True
+        except (OSError, ValueError, TypeError):
+            continue
+    return False
+
+
+def _restore_source_mapping(root: Path, source_project_id: str) -> tuple[Path, dict[str, str]]:
+    if (not isinstance(source_project_id, str) or not re.fullmatch(r"[A-Za-z0-9._:-]{1,256}", source_project_id)):
+        raise ValueError("Invalid source_project_id")
+    from flowmory import project_id
+
+    map_path = _state_file(root, Path("state/project-map.json"))
+    mapping = project_id.load_project_map(root)
+    if source_project_id not in mapping.values():
+        raise ValueError("Source project is not present in the restored project map")
+    return map_path, mapping
+
+
+@runtime_locked
+def restore_project_sources(root: Path, restore_job_id: str) -> dict[str, Any]:
+    """List only project identities from a locally approved restore receipt."""
+    _restore_binding_receipt(root.resolve(), restore_job_id)
+    from flowmory import project_id
+
+    labels: dict[str, str] = {}
+    for source_path, identity in project_id.load_project_map(root).items():
+        labels.setdefault(identity, Path(source_path).name or identity)
+    projects = [
+        {"project_id": identity, "label": labels[identity]}
+        for identity in sorted(labels)
+    ]
+    return {"restore_job_id": restore_job_id, "projects": projects}
+
+
+def restore_binding_plan_job_id(root: Path, plan_hash: str) -> str | None:
+    """Return the restore job behind a server-stored binding plan, if any."""
+    if not isinstance(plan_hash, str) or not re.fullmatch(r"[0-9a-f]{64}", plan_hash):
+        return None
+    path = _state_file(root.resolve(), PLANS_DIR / f"{plan_hash}.json")
+    if not path.is_file():
+        return None
+    try:
+        plan = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(plan, dict) or plan.get("plan_hash") != plan_hash:
+        return None
+    job_id = plan.get("restore_job_id")
+    if isinstance(job_id, str) and job_id:
+        return job_id
+    return None
+
+
+def restore_binding_plan_requires_session(root: Path, plan_hash: str) -> bool:
+    """Identify a server-stored restore plan so the gateway can require a session."""
+    return restore_binding_plan_job_id(root, plan_hash) is not None
+
+
+def _restore_binding_context(
+    root: Path, plan: dict[str, Any], project: Path,
+) -> tuple[Path, bytes | None, Path, bytes | None]:
+    """Recheck the exact restore, source map and target identity stored in a plan."""
+    restore_job_id = plan.get("restore_job_id")
+    source_project_id = plan.get("source_project_id")
+    if not restore_job_id and not source_project_id:
+        return Path(), None, Path(), None
+    if not restore_job_id or not source_project_id:
+        raise ValueError("restore_job_id and source_project_id must be selected together")
+    receipt_path, _receipt = _restore_binding_receipt(root, restore_job_id)
+    if _file_hash(receipt_path) != plan.get("restore_receipt_sha256"):
+        raise ValueError("Restore activation changed after preview; create a new plan")
+    map_path = _state_file(root, Path("state/project-map.json"))
+    if _file_hash(map_path) != plan.get("project_map_before_hash"):
+        raise ValueError("Source project mapping changed after preview; create a new plan")
+    from flowmory import project_id
+
+    approved_map_path = _state_file(root, Path("state/approved-project-map.json"))
+    if _file_hash(approved_map_path) != plan.get("approved_project_map_before_hash"):
+        raise ValueError("Approved project mapping changed after preview; create a new plan")
+    _map_path, _mapping = _restore_source_mapping(root, source_project_id)
+    target_identity_path = str(project_id.resolve_project_root(project))
+    if target_identity_path != plan.get("target_project_path"):
+        raise ValueError("Target project path changed after preview; create a new plan")
+    return (
+        map_path, map_path.read_bytes() if map_path.is_file() else None,
+        approved_map_path, approved_map_path.read_bytes() if approved_map_path.is_file() else None,
+    )
+
+
 def _planned_content(path: Path, block: str, *, cursor: bool) -> str:
     """Render the managed block once for both preview and exact application."""
     from flowmory import adapters
@@ -489,6 +738,7 @@ def _normalized(value: str) -> str:
     return re.sub(r"[^a-z0-9]", "", value.casefold())
 
 
+@runtime_locked
 def register(root: Path, value: str, *, home: Path | None = None) -> dict:
     """Record an identified location without binding or changing host files."""
     info = resolve_tool_input(root, value, home=home)
@@ -582,13 +832,38 @@ def resolve_tool_input(root: Path, value: str, *, tool_id: str | None = None,
 resolve_tool_location = resolve_tool_input
 
 
+@runtime_locked
 def plan_tool_binding(root: Path, tool_id: str, location_id: str = "", *,
-                      project_path: Path | None = None, home: Path | None = None) -> dict[str, Any]:
+                      project_path: Path | None = None, home: Path | None = None,
+                      restore_job_id: str | None = None,
+                      source_project_id: str | None = None) -> dict[str, Any]:
     """Persist an expiring plan whose exact write set and file versions are server-owned."""
     root = root.resolve()
     project = _safe_project(root, project_path)
     canonical, files = _binding_files(root, tool_id, project)
     from flowmory import adapters
+    restore_fields = (restore_job_id is not None, source_project_id is not None)
+    if any(restore_fields) and not all(restore_fields):
+        raise ValueError("restore_job_id and source_project_id must be selected together")
+    restore_receipt_path = None
+    restore_receipt_hash = None
+    map_path = None
+    map_hash = None
+    target_identity_path = None
+    previous_project_id = None
+    approved_map_path = None
+    approved_map_hash = None
+    if restore_job_id and source_project_id:
+        restore_receipt_path, _receipt = _restore_binding_receipt(root, restore_job_id)
+        map_path, mapping = _restore_source_mapping(root, source_project_id)
+        from flowmory import project_id
+
+        target_identity_path = str(project_id.resolve_project_root(project))
+        restore_receipt_hash = _file_hash(restore_receipt_path)
+        map_hash = _file_hash(map_path)
+        approved_map_path = _state_file(root, Path("state/approved-project-map.json"))
+        approved_map_hash = _file_hash(approved_map_path)
+        previous_project_id = mapping.get(target_identity_path)
     with _LOCK:
         if len(_load(root)) >= 128:
             raise ValueError("Manual tool registration limit reached")
@@ -605,12 +880,23 @@ def plan_tool_binding(root: Path, tool_id: str, location_id: str = "", *,
             "expires_at": (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat(),
             "nonce": secrets.token_hex(16), "status": "installation_planned",
         }
+        if restore_job_id and source_project_id:
+            plan.update(
+                restore_job_id=restore_job_id,
+                source_project_id=source_project_id,
+                target_project_path=target_identity_path,
+                target_project_previous_id=previous_project_id,
+                restore_receipt_sha256=restore_receipt_hash,
+                project_map_before_hash=map_hash,
+                approved_project_map_before_hash=approved_map_hash,
+            )
         digest = hashlib.sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest()
         plan.update(plan_hash=digest, plan_id=digest)
         _write_json(_state_file(root, PLANS_DIR / f"{digest}.json"), plan)
     return plan
 
 
+@runtime_locked
 def apply_tool_binding(root: Path, plan_hash: str, plan_data: dict[str, Any] | None = None, *,
                        home: Path | None = None) -> dict[str, Any]:
     """Apply only a stored plan after rechecking scope, expiry and original file hashes."""
@@ -633,9 +919,14 @@ def apply_tool_binding(root: Path, plan_hash: str, plan_data: dict[str, Any] | N
         if stored_digest != plan_hash:
             raise ValueError("Stored binding plan hash mismatch; create a new plan")
         if plan_data is not None and any(plan_data.get(key) != plan.get(key)
-                                        for key in ("tool_id", "project_path", "files_to_write")):
+                                        for key in ("tool_id", "project_path", "files_to_write",
+                                                    "location_id", "restore_job_id", "source_project_id",
+                                                    "target_project_path")):
             raise ValueError("Client binding plan does not match the server plan")
         project = _safe_project(root, Path(plan["project_path"]))
+        map_path, map_original, approved_map_path, approved_map_original = _restore_binding_context(
+            root, plan, project,
+        )
         canonical, files = _binding_files(root, plan["tool_id"], project)
         if [str(path) for path in files] != plan["files_to_write"]:
             raise ValueError("Binding actions changed; create a new plan")
@@ -644,8 +935,14 @@ def apply_tool_binding(root: Path, plan_hash: str, plan_data: dict[str, Any] | N
         if any(_file_hash(path) != plan["before_hashes"].get(str(path)) for path in files):
             raise ValueError("Configuration changed after preview; create a new plan")
         receipt_path = _state_file(root, RECEIPTS_DIR / f"{canonical}.json")
+        receipt_original = receipt_path.read_bytes() if receipt_path.is_file() else None
+        plan_original = plan_path.read_bytes()
         originals = {path: path.read_bytes() if path.exists() else None for path in files}
         written_hashes: dict[Path, str | None] = {}
+        map_written_hash = None
+        map_original_hash = _file_hash(map_path) if plan.get("restore_job_id") else None
+        approved_map_written_hash = None
+        approved_map_original_hash = _file_hash(approved_map_path) if plan.get("restore_job_id") else None
         try:
             for path in files:
                 _safe_file(project, path)
@@ -659,6 +956,25 @@ def apply_tool_binding(root: Path, plan_hash: str, plan_data: dict[str, Any] | N
                         raise ValueError(f"Configuration readback failed: {path}")
                 finally:
                     written_hashes[path] = _file_hash(path)
+            if plan.get("restore_job_id"):
+                from flowmory import project_id
+
+                mapping = project_id.load_project_map(root)
+                mapping[plan["target_project_path"]] = plan["source_project_id"]
+                map_written_hash = hashlib.sha256(json.dumps(
+                    dict(sorted(mapping.items())), ensure_ascii=False, indent=2
+                ).encode("utf-8")).hexdigest()
+                project_id.save_project_map(root, mapping)
+                if _file_hash(map_path) != map_written_hash:
+                    raise ValueError("Restored project mapping readback failed")
+                approved_mapping = project_id.load_approved_project_map(root)
+                approved_mapping[plan["target_project_path"]] = plan["source_project_id"]
+                approved_map_written_hash = hashlib.sha256(json.dumps(
+                    dict(sorted(approved_mapping.items())), ensure_ascii=False, indent=2
+                ).encode("utf-8")).hexdigest()
+                project_id.save_approved_project_map(root, approved_mapping)
+                if _file_hash(approved_map_path) != approved_map_written_hash:
+                    raise ValueError("Approved project mapping readback failed")
             receipt = {
                 "tool_id": canonical, "bound_at": _now_iso(), "target_path": str(project),
                 "written_files": [str(path) for path in files],
@@ -666,9 +982,57 @@ def apply_tool_binding(root: Path, plan_hash: str, plan_data: dict[str, Any] | N
                 "status": "configured", "verified": False,
                 "verification_scope": "configuration_files_only", "plan_hash": plan_hash,
             }
+            if plan.get("restore_job_id"):
+                receipt.update(
+                    restore_job_id=plan["restore_job_id"],
+                    source_project_id=plan["source_project_id"],
+                    target_project_path=plan["target_project_path"],
+                    location_id=plan["location_id"],
+                    activation_receipt_sha256=plan["restore_receipt_sha256"],
+                )
             _write_json(receipt_path, receipt)
+            plan["status"] = "applied"
+            _write_json(plan_path, plan)
         except Exception as exc:
             residual = []
+            if map_written_hash is not None:
+                try:
+                    current_map_hash = _file_hash(map_path)
+                    if current_map_hash == map_original_hash:
+                        pass
+                    elif current_map_hash != map_written_hash:
+                        residual.append(str(map_path))
+                    elif map_original is None:
+                        map_path.unlink(missing_ok=True)
+                    else:
+                        map_path.write_bytes(map_original)
+                except OSError:
+                    residual.append(str(map_path))
+            if approved_map_written_hash is not None:
+                try:
+                    current_hash = _file_hash(approved_map_path)
+                    if current_hash == approved_map_original_hash:
+                        pass
+                    elif current_hash != approved_map_written_hash:
+                        residual.append(str(approved_map_path))
+                    elif approved_map_original is None:
+                        approved_map_path.unlink(missing_ok=True)
+                    else:
+                        approved_map_path.write_bytes(approved_map_original)
+                except OSError:
+                    residual.append(str(approved_map_path))
+            try:
+                if receipt_original is None:
+                    receipt_path.unlink(missing_ok=True)
+                elif not receipt_path.is_symlink():
+                    receipt_path.write_bytes(receipt_original)
+            except OSError:
+                residual.append(str(receipt_path))
+            try:
+                if not plan_path.is_symlink():
+                    plan_path.write_bytes(plan_original)
+            except OSError:
+                residual.append(str(plan_path))
             for path, expected in written_hashes.items():
                 try:
                     _safe_file(project, path)
@@ -682,8 +1046,6 @@ def apply_tool_binding(root: Path, plan_hash: str, plan_data: dict[str, Any] | N
                     residual.append(str(path))
             suffix = f"; residual files: {', '.join(residual)}" if residual else "; writes rolled back"
             raise ValueError(f"Binding failed: {exc}{suffix}") from exc
-        plan["status"] = "applied"
-        _write_json(plan_path, plan)
         return {**receipt, "receipt_path": str(receipt_path.relative_to(root))}
 
 

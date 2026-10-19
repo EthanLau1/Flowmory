@@ -21,9 +21,10 @@ from flowmory.evidence import (
 )
 from flowmory.project_id import record_project
 from flowmory.query import _tokenize
-from flowmory.project_memory import classify_event, timestamp_key
+from flowmory.project_memory import classify_event, load_processed_events, timestamp_key
 from flowmory.stable_promotion import _active_event
 from flowmory.user_scope import ensure_user_scope
+from flowmory.runtime_lock import runtime_locked
 
 
 _DIMENSIONS = (
@@ -162,19 +163,23 @@ def plan_question(
 
 def _load_events(root: Path, project_id: str | None, *, include_cross_project: bool) -> list[dict[str, Any]]:
     owner = ensure_user_scope(root, create=False)
-    processed = root / "raw" / "events" / "processed"
-    if not processed.is_dir():
-        return []
+    loaded = load_processed_events(root)
+    id_counts: dict[str, int] = {}
+    for _, event in loaded:
+        event_id = str(event.get("event_id") or "")
+        if event_id:
+            id_counts[event_id] = id_counts.get(event_id, 0) + 1
     events: list[dict[str, Any]] = []
-    for path in sorted(processed.rglob("*.json")):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
+    from flowmory.local_tools import restored_event_authorized
+
+    for path, payload in loaded:
+        event_id = str(payload.get("event_id") or "")
+        if event_id and id_counts.get(event_id) != 1:
             continue
-        if not isinstance(payload, dict):
-            continue
+        owner_matches = all(payload.get(key) in (None, owner) for key in ("owner_id", "user_id"))
+        restored = not owner_matches and restored_event_authorized(root, None, path)
         if (not _active_event(payload) or classify_event(payload).durability != "durable"
-                or any(payload.get(key) not in (None, owner) for key in ("owner_id", "user_id"))):
+                or not (owner_matches or restored)):
             continue
         event_project = str(payload.get("project_id") or "")
         importance = str(payload.get("importance") or "project")
@@ -215,23 +220,18 @@ def _matches_time(item: EvidenceItem, window: tuple[str, str] | None) -> bool:
 
 def _workflow_items(root: Path, project_id: str | None) -> list[EvidenceItem]:
     """Read the published view through its existing source-withdrawal checks."""
+    from flowmory.evidence import resolve_workflow_record_sources
     from flowmory.memory_federation import load_published_memory
 
+    owner_id = ensure_user_scope(root, create=False)
     items = []
     for record in load_published_memory(root, limit=None).get("claims", []):
         if record.get("kind") != "workflow_record" or record.get("project_id") != project_id:
             continue
-        source_paths = []
-        try:
-            for source in record.get("provenance", []):
-                path = Path(source["source_path"]).resolve()
-                if not path.is_file():
-                    raise ValueError("missing workflow source")
-                source_paths.append(str(path.relative_to(root)))
-        except (KeyError, ValueError, OSError):
+        resolved_sources = resolve_workflow_record_sources(root, record, owner_id=owner_id)
+        if not resolved_sources:
             continue
-        if not source_paths:
-            continue
+        source_paths = [str(path.relative_to(root.resolve())) for _, path in resolved_sources]
         # Event timestamps are authoritative; publication time is not work time.
         timestamps = [source.get("timestamp", "") for source in record.get("source_records", [])]
         items.append(build_evidence_item({
@@ -386,6 +386,7 @@ def _coverage(
     return EvidenceCoverage(status=status, missing=tuple(dict.fromkeys(missing)), warnings=tuple(warnings))
 
 
+@runtime_locked
 def build_recall_packet(
     root: Path,
     question: str,

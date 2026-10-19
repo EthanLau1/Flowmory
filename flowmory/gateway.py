@@ -16,6 +16,7 @@ import mimetypes
 import os
 import re
 import secrets
+from datetime import datetime, timezone
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -109,6 +110,236 @@ def _find_marker_in_root(root: Path, marker: str) -> bool:
     return False
 
 
+_RESTORE_UNTRUSTED_PROOF_FIELDS = {
+    "native_proof", "host_proof", "readback_proof", "proof", "receipt",
+    "native_callback", "host_callback", "native_readback", "readback_report",
+    "verified", "status",
+}
+
+
+def _restore_job_for(root: Path, restore_job_id: str) -> dict[str, Any] | None:
+    from flowmory import restore_activation
+
+    job = _RESTORE_JOBS.get(restore_job_id)
+    if not isinstance(restore_job_id, str) or not re.fullmatch(r"rst_[0-9a-f]{16}", restore_job_id):
+        return job
+    durable_job = restore_activation.load_job(root, restore_job_id)
+    if durable_job is not None:
+        job = durable_job
+    if not job:
+        return None
+    if job.get("_root") != str(root.resolve()):
+        # Preserve the explicit cross-workspace denial for an in-process job ID.
+        return job
+
+    # A crash can leave the durable job state one write behind its activation journal.
+    history = restore_activation.load_history(root, restore_job_id)
+    if history["activation_receipt"] and job.get("status") in {"staged", "activating", "activation_uncertain"}:
+        receipt = history["activation_receipt"]
+        job.update({
+            "status": "awaiting_host_readback",
+            "stage": "awaiting_host_readback",
+            "activated_at": receipt.get("activated_at"),
+            "files_restored": receipt.get("files_restored"),
+        })
+        restore_activation.save_job(root, job)
+    elif history["rollback_receipt"] and job.get("status") in {"staged", "activating", "activation_uncertain"}:
+        job.update({"status": "failed", "stage": "rolled_back"})
+        restore_activation.save_job(root, job)
+    elif job.get("status") == "activating":
+        # The activation journal is recovered before dispatch. With no receipt,
+        # rollback or journal left, activation had not reached its first swap.
+        job.update({"status": "staged", "stage": "awaiting_activation"})
+        restore_activation.save_job(root, job)
+    _RESTORE_JOBS[restore_job_id] = job
+    return job
+
+
+def _restore_job_owned_by(job: dict[str, Any], session: dict[str, Any], root: Path) -> bool:
+    if job.get("_root") != str(root.resolve()):
+        return False
+    if job.get("_wallet") == session.get("wallet"):
+        return True
+    # Local sessions are short-lived process credentials; a new local session
+    # on the same root must still be able to resume its local restore history.
+    return job.get("_session_kind") == "local" and session.get("kind") == "local"
+
+
+def _require_durable_restore_owner(
+    root: Path, restore_job_id: str, session: dict[str, Any]
+) -> dict[str, Any]:
+    """Require a persisted restore job and its owner before project binding access."""
+    from flowmory import restore_activation
+
+    job = restore_activation.load_job(root, restore_job_id)
+    if job is None:
+        raise ApiError(HTTPStatus.NOT_FOUND, "E_NOT_FOUND", "Restore job not found")
+    if not _restore_job_owned_by(job, session, root):
+        raise ApiError(HTTPStatus.FORBIDDEN, "E_RESTORE_OWNER", "Restore belongs to another workspace or session")
+    return job
+
+
+def _native_restore_readback(root: Path, job: dict[str, Any]) -> dict[str, Any]:
+    """Match a post-activation host read callback to its approved project and release.
+
+    This verifies Flowmory's recorded host callback and context delivery receipt;
+    it does not prove that a model consumed or acted on the delivered context.
+    """
+    pending = {"verified": False, "evidence": None}
+    restore_job_id = job.get("restore_job_id")
+    if not restore_job_id:
+        return pending
+
+    from flowmory import capability_proof, memory_federation, project_id, restore_activation
+    from flowmory.tool_registry import ToolRegistry
+
+    history = restore_activation.load_history(root, restore_job_id)
+    activation = history.get("activation_receipt")
+    if not isinstance(activation, dict):
+        return pending
+    try:
+        activated_at = datetime.fromisoformat(str(activation.get("activated_at", "")).replace("Z", "+00:00"))
+    except ValueError:
+        return pending
+    if activated_at.tzinfo is None:
+        activated_at = activated_at.replace(tzinfo=timezone.utc)
+
+    current_release = memory_federation.load_published_memory(root).get("release_id")
+    if not isinstance(current_release, str) or not current_release:
+        return pending
+    approved = project_id.load_approved_project_map(root)
+    receipt_root = root / "state" / "receipts" / "tools"
+    try:
+        if receipt_root.is_symlink() or not receipt_root.is_dir():
+            return pending
+        receipt_paths = tuple(receipt_root.glob("*.json"))
+    except OSError:
+        return pending
+
+    event_index = capability_proof.build_event_location_index(root)
+    for receipt_path in receipt_paths:
+        try:
+            if receipt_path.is_symlink() or receipt_path.resolve().parent != receipt_root.resolve():
+                continue
+            receipt = json.loads(receipt_path.read_text(encoding="utf-8"))
+            if (not isinstance(receipt, dict) or receipt.get("restore_job_id") != restore_job_id
+                    or receipt.get("status") != "configured" or receipt.get("verified") is not False):
+                continue
+            tool_id = str(receipt.get("tool_id") or "")
+            source_project_id = str(receipt.get("source_project_id") or "")
+            target_value = receipt.get("target_project_path")
+            if not isinstance(target_value, str) or not target_value.strip():
+                continue
+            target_path = str(Path(target_value).expanduser().resolve())
+            if (not tool_id or not source_project_id
+                    or approved.get(target_path) != source_project_id):
+                continue
+            try:
+                bound_at = datetime.fromisoformat(str(receipt.get("bound_at", "")).replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if bound_at.tzinfo is None:
+                bound_at = bound_at.replace(tzinfo=timezone.utc)
+            if bound_at <= activated_at:
+                continue
+            definition = ToolRegistry.load(root).resolve(tool_id)
+            if definition is None:
+                continue
+            read_receipt, _write_receipt = capability_proof.latest_proof_receipts(
+                root, tool=definition.tool_id, expected_project_id=source_project_id,
+                event_index=event_index,
+            )
+            if read_receipt is None:
+                continue
+            proof = read_receipt.to_dict()
+            if (proof.get("status") != "verified" or proof.get("direction") != "read"
+                    or proof.get("project_id") != source_project_id
+                    or proof.get("source") not in capability_proof.PROOF_RECEIPT_SOURCES):
+                continue
+            try:
+                receipt_time = datetime.fromisoformat(str(proof.get("timestamp", "")).replace("Z", "+00:00"))
+            except ValueError:
+                continue
+            if receipt_time.tzinfo is None:
+                receipt_time = receipt_time.replace(tzinfo=timezone.utc)
+            if receipt_time <= bound_at:
+                continue
+
+            event_path = capability_proof._evidence_file(
+                root, str(proof.get("evidence_path") or ""), event_index=event_index,
+            )
+            if event_path is None:
+                continue
+            event = json.loads(event_path.read_text(encoding="utf-8"))
+            source = event.get("source") if isinstance(event, dict) else None
+            host_proof = source.get("host_proof") if isinstance(source, dict) else None
+            delivery = source.get("delivery") if isinstance(source, dict) else None
+            session_id = event.get("session_id") if isinstance(event, dict) else None
+            try:
+                event_time = datetime.fromisoformat(str(event.get("timestamp", "")).replace("Z", "+00:00"))
+            except (AttributeError, ValueError):
+                continue
+            if event_time.tzinfo is None:
+                event_time = event_time.replace(tzinfo=timezone.utc)
+            if (not isinstance(event, dict) or event.get("event_type") != "session_start"
+                    or event.get("tool") != definition.tool_id
+                    or event.get("project_id") != source_project_id
+                    or str(Path(str(event.get("project_path") or "")).expanduser().resolve()) != target_path
+                    or not isinstance(session_id, str) or not session_id.strip()
+                    or not isinstance(host_proof, dict)
+                    or host_proof.get("session_id") != session_id
+                    or host_proof.get("integration") not in definition.proof_integrations
+                    or source.get("kind") != proof.get("source")
+                    or not isinstance(delivery, dict)
+                    or delivery.get("project_id") != source_project_id
+                    or delivery.get("release_id") != current_release
+                    or not re.fullmatch(r"[0-9a-f]{64}", str(delivery.get("context_sha256") or ""))
+                    or proof.get("operation_id") != f"read:{event.get('event_id')}"
+                    or event_time <= bound_at):
+                continue
+            return {
+                "verified": True,
+                "evidence": {
+                    "type": "native_hook_read_receipt",
+                    "verification_mode": "host-reported",
+                    "tool_id": definition.tool_id,
+                    "session_id": session_id,
+                    "host_integration": host_proof.get("integration"),
+                    "host_event": host_proof.get("event"),
+                    "project_id": source_project_id,
+                    "approved_directory": target_path,
+                    "release_id": current_release,
+                    "event_id": event.get("event_id"),
+                    "receipt_timestamp": proof.get("timestamp"),
+                },
+            }
+        except (OSError, ValueError, TypeError, KeyError):
+            continue
+    return pending
+
+
+def _restore_job_response(root: Path, job: dict[str, Any], *, summary: bool = False) -> dict[str, Any]:
+    from flowmory import restore_activation
+
+    response = {
+        key: value for key, value in job.items()
+        if not key.startswith("_") and key != "readback_report"
+    }
+    if summary:
+        summary_fields = {
+            "restore_job_id", "job_id", "backup_id", "status", "stage",
+            "files_verified", "files_count", "bundle_sha256", "created_at",
+            "activated_at", "files_restored", "tools_rebound",
+        }
+        response = {key: value for key, value in response.items() if key in summary_fields}
+    response["evidence"] = {
+        "manual_report": job.get("readback_report"),
+        "native_readback": {"verified": False, "evidence": None} if summary else _native_restore_readback(root, job),
+        "history": restore_activation.load_history(root, job["restore_job_id"]),
+    }
+    return response
+
+
 def handle_api(
     root: Path,
     method: str,
@@ -137,7 +368,7 @@ def _dispatch_unlocked(
     body: Any,
     auth_header: str = "",
 ) -> Any:
-    from flowmory import backup, key_store, local_tools, webauth
+    from flowmory import backup, key_store, local_tools, restore_activation, webauth
     from flowmory.user_scope import ensure_user_scope
 
     try:
@@ -177,6 +408,31 @@ def _dispatch_unlocked(
         config = json.loads(demo_config.read_text(encoding="utf-8"))
         if config.get("demo") is True and config.get("home"):
             demo_home = Path(config["home"])
+    if method == "GET" and path == "/api/restore/projects":
+        session = webauth.handle_me(root, None, auth_header)
+        restore_job_id = params.get("restore_job_id", [""])[0]
+        _require_durable_restore_owner(root, restore_job_id, session)
+        return local_tools.restore_project_sources(root, restore_job_id)
+    if method == "GET" and path == "/api/restore/jobs":
+        session = webauth.handle_me(root, None, auth_header)
+        from flowmory import restore_activation
+
+        jobs = restore_activation.load_jobs(root)
+        visible = []
+        for stored_job in jobs:
+            job = _restore_job_for(root, stored_job["restore_job_id"])
+            if job and _restore_job_owned_by(job, session, root):
+                visible.append(_restore_job_response(root, job, summary=True))
+        return {"jobs": visible}
+    if method == "GET" and path.startswith("/api/restore/jobs/"):
+        session = webauth.handle_me(root, None, auth_header)
+        restore_job_id = path.removeprefix("/api/restore/jobs/")
+        job = _restore_job_for(root, restore_job_id)
+        if not job:
+            raise ApiError(HTTPStatus.NOT_FOUND, "E_NOT_FOUND", "Restore job not found")
+        if not _restore_job_owned_by(job, session, root):
+            raise ApiError(HTTPStatus.FORBIDDEN, "E_RESTORE_OWNER", "Restore belongs to another workspace or session")
+        return _restore_job_response(root, job)
     if method == "POST" and path == "/api/tools/resolve":
         if not isinstance(body, dict) or not isinstance(body.get("input"), str):
             raise ValueError("input must be a string")
@@ -184,11 +440,21 @@ def _dispatch_unlocked(
     if method == "POST" and path == "/api/tools/plan":
         if not isinstance(body, dict) or not isinstance(body.get("tool_id"), str) or not isinstance(body.get("project_path"), str):
             raise ValueError("tool_id and project_path must be strings")
+        if "restore_job_id" in body or "source_project_id" in body:
+            session = webauth.handle_me(root, body, auth_header)
+            if body.get("restore_job_id") and body.get("source_project_id"):
+                _require_durable_restore_owner(root, body["restore_job_id"], session)
         return local_tools.plan_tool_binding(root, body["tool_id"], body.get("location_id", ""),
-                                             project_path=Path(body["project_path"]), home=demo_home)
+                                             project_path=Path(body["project_path"]), home=demo_home,
+                                             restore_job_id=body.get("restore_job_id"),
+                                             source_project_id=body.get("source_project_id"))
     if method == "POST" and path == "/api/tools/apply":
         if not isinstance(body, dict) or not isinstance(body.get("plan_hash"), str):
             raise ValueError("plan_hash must be a string")
+        restore_job_id = local_tools.restore_binding_plan_job_id(root, body["plan_hash"])
+        if restore_job_id:
+            session = webauth.handle_me(root, body, auth_header)
+            _require_durable_restore_owner(root, restore_job_id, session)
         return local_tools.apply_tool_binding(root, body["plan_hash"], home=demo_home)
 
     # Entry 1: Tool automation & workflow
@@ -522,6 +788,7 @@ def _dispatch_unlocked(
         _RESTORE_JOBS[restore_job_id] = {
             "_root": str(root.resolve()),
             "_wallet": session["wallet"],
+            "_session_kind": session["kind"],
             "restore_job_id": restore_job_id,
             "job_id": restore_job_id,
             "backup_id": backup_id,
@@ -532,17 +799,21 @@ def _dispatch_unlocked(
             "manifest": manifest,
             "status": "staged",
             "stage": "awaiting_activation",
+            "created_at": backup._now_iso(),
         }
+        restore_activation.save_job(root, _RESTORE_JOBS[restore_job_id])
         return {key: value for key, value in _RESTORE_JOBS[restore_job_id].items() if not key.startswith("_")}
 
     if method == "POST" and path == "/api/restore/activate":
         session = webauth.handle_me(root, body, auth_header)
         fields = body if isinstance(body, dict) else {}
         restore_job_id = fields.get("restore_job_id") or fields.get("job_id")
-        if not restore_job_id or restore_job_id not in _RESTORE_JOBS:
+        if not restore_job_id:
             raise ValueError("Invalid or missing restore_job_id")
-        job = _RESTORE_JOBS[restore_job_id]
-        if job.get("_root") != str(root.resolve()) or job.get("_wallet") != session["wallet"]:
+        job = _restore_job_for(root, restore_job_id)
+        if not job:
+            raise ValueError("Invalid or missing restore_job_id")
+        if not _restore_job_owned_by(job, session, root):
             raise ApiError(HTTPStatus.FORBIDDEN, "E_RESTORE_OWNER", "Restore belongs to another workspace or wallet")
         if fields.get("approved") is not True:
             raise ValueError("Explicit activation approval is required")
@@ -554,25 +825,42 @@ def _dispatch_unlocked(
             raise ValueError("Restore staging directory is unsafe")
         if _verify_staged_snapshot(staged_dir) != job["manifest"]:
             raise ValueError("Prepared snapshot manifest changed; prepare restore again")
-        from flowmory import restore_activation
+        job["status"] = "activating"
+        job["stage"] = "activating"
+        restore_activation.save_job(root, job)
         try:
             activation = restore_activation.activate(root, staged_dir, job_id=restore_job_id,
                                                       backup_id=job["backup_id"], manifest=job["manifest"])
         except restore_activation.RestoreCommitUncertainError as exc:
             job["status"] = "activation_uncertain"
+            job["stage"] = "activation_uncertain"
+            try:
+                restore_activation.save_job(root, job)
+            except OSError:
+                # The activation journal and receipt are authoritative when the
+                # same filesystem failure also prevents this status update.
+                pass
             raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "E_RESTORE_COMMIT_UNCERTAIN", str(exc)) from exc
         except restore_activation.RestoreActivationError as exc:
             job["status"] = "failed"
+            job["stage"] = "failed"
+            restore_activation.save_job(root, job)
             raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "E_RESTORE_INTERRUPTED", str(exc)) from exc
         except OSError as exc:
             job["status"] = "failed"
+            job["stage"] = "failed"
+            restore_activation.save_job(root, job)
             raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "E_RESTORE_INTERRUPTED",
                            "Activation preparation failed; active data was not changed. Prepare again.") from exc
         # Stored source-machine receipts do not authorize writes to host projects.
         # Reconfiguration on this machine uses the ordinary preview/approval path.
         rebound_tools = []
         job["status"] = "awaiting_host_readback"
+        job["stage"] = "awaiting_host_readback"
+        job["activated_at"] = activation.get("activated_at")
+        job["files_restored"] = activation["files_restored"]
         job["tools_rebound"] = rebound_tools
+        restore_activation.save_job(root, job)
         return {
             "restore_job_id": restore_job_id,
             "job_id": restore_job_id,
@@ -585,32 +873,44 @@ def _dispatch_unlocked(
         session = webauth.handle_me(root, body, auth_header)
         fields = body if isinstance(body, dict) else {}
         restore_job_id = fields.get("restore_job_id") or fields.get("job_id")
-        if not restore_job_id or restore_job_id not in _RESTORE_JOBS:
+        if not restore_job_id:
             raise ValueError("Invalid or missing restore_job_id")
-        job = _RESTORE_JOBS[restore_job_id]
-        if job.get("_root") != str(root.resolve()) or job.get("_wallet") != session["wallet"]:
+        job = _restore_job_for(root, restore_job_id)
+        if not job:
+            raise ValueError("Invalid or missing restore_job_id")
+        if not _restore_job_owned_by(job, session, root):
             raise ApiError(HTTPStatus.FORBIDDEN, "E_RESTORE_OWNER", "Restore belongs to another workspace or session")
         if job.get("status") != "awaiting_host_readback":
             raise ValueError(f"Job is not awaiting host readback (current status: {job.get('status')})")
+        if _native_restore_readback(root, job).get("verified") is True:
+            raise ValueError("Native host readback is already verified; no manual report is needed")
 
-        tool_id = str(fields.get("tool_id") or "").strip()
-        marker = str(fields.get("marker") or "").strip()
-        session_id = str(fields.get("session_id") or "").strip()
+        if any(key in fields for key in _RESTORE_UNTRUSTED_PROOF_FIELDS):
+            raise ValueError("Native host proof cannot be supplied through the manual readback report endpoint")
 
-        if not tool_id:
+        tool_id = fields.get("tool_id")
+        marker = fields.get("marker")
+        session_id = fields.get("session_id")
+
+        if not isinstance(tool_id, str) or not tool_id.strip():
             raise ValueError("tool_id is required for host readback verification")
-        if not marker:
+        if not isinstance(marker, str) or not marker.strip():
             raise ValueError("marker is required for host readback verification")
-        if not session_id:
+        if not isinstance(session_id, str) or not session_id.strip():
             raise ValueError("session_id is required for host readback verification")
+        tool_id, marker, session_id = tool_id.strip(), marker.strip(), session_id.strip()
+        if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}", tool_id):
+            raise ValueError("tool_id has invalid characters")
 
         # Verify marker presence in restored memories
         if not _find_marker_in_root(root, marker):
             raise ValueError(f"Readback marker '{marker}' does not exist in restored data")
 
         # Verify tool binding receipt exists in restored root
-        receipt_file = root / "state" / "receipts" / "tools" / f"{tool_id}.json"
-        if not receipt_file.is_file():
+        receipt_dir = root / "state" / "receipts" / "tools"
+        receipt_file = receipt_dir / f"{tool_id}.json"
+        if (receipt_dir.is_symlink() or receipt_file.is_symlink()
+                or receipt_file.resolve().parent != receipt_dir.resolve() or not receipt_file.is_file()):
             raise ValueError(f"Tool {tool_id} does not have an active binding receipt in restored data")
 
         # Caller-supplied session text and local files cannot prove native context use.
@@ -621,9 +921,11 @@ def _dispatch_unlocked(
             "marker": marker,
             "reported_at": backup._now_iso(),
         }
+        restore_activation.save_job(root, job)
         return {
             "status": "awaiting_host_readback",
             "verified": False,
+            "evidence_type": "manual_report",
             "tool_id": tool_id,
             "marker": marker,
             "session_id": session_id,

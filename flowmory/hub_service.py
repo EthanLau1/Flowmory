@@ -24,7 +24,8 @@ from flowmory.memory_compiler import (
     save_candidate,
 )
 from flowmory.harvest import canonical_data_root
-from flowmory.project_id import record_project, resolve_project_root
+from flowmory.project_id import approved_project_for_path, record_project, resolve_project_root
+from flowmory.runtime_lock import runtime_locked
 from flowmory.tool_registry import ToolRegistry
 
 
@@ -58,6 +59,7 @@ def _collector_importable(module: str) -> bool:
         return False
 
 
+@runtime_locked
 def record_event(
     root: Path,
     event: Mapping[str, Any],
@@ -108,7 +110,13 @@ def record_event(
     canonical_path = resolve_project_root(project_path)
     incoming["project_path"] = str(canonical_path)
     project_id = str(incoming.get("project_id") or "")
-    if not project_id:
+    approved_id = approved_project_for_path(root, canonical_path)
+    if approved_id:
+        # A restored, explicitly approved binding is authoritative even when a
+        # producer still sends the identity cached on the previous machine.
+        project_id = approved_id
+        incoming["project_id"] = approved_id
+    elif not project_id:
         project_id = record_project(root, canonical_path).project_id
         incoming["project_id"] = project_id
 
@@ -179,6 +187,7 @@ def retain_event(
     )
 
 
+@runtime_locked
 def context_for_tool(
     root: Path,
     *,
@@ -214,6 +223,7 @@ def context_for_tool(
     return report, receipt
 
 
+@runtime_locked
 def review_analysis(
     root: Path,
     candidate_id: str,
@@ -231,6 +241,7 @@ def review_analysis(
     return candidate.to_dict()
 
 
+@runtime_locked
 def promote_analysis(
     root: Path,
     candidate_id: str,

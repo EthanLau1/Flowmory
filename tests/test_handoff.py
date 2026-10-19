@@ -75,6 +75,7 @@ def test_structured_summary_creates_bounded_handoff_with_event_evidence(
             "objective": "finish the interface",
             "current_state": "implementation verified",
             "decisions": ["keep native instructions authoritative"],
+            "continuation_ref": "task://task-structured/next-step",
             "changes": ["added bounded stop handoff"],
             "verifications": ["focused tests pass"],
             "risks": ["real adapter evidence is still pending"],
@@ -86,7 +87,16 @@ def test_structured_summary_creates_bounded_handoff_with_event_evidence(
 
     assert packet.task_id == "task-structured"
     assert packet.evidence_ids == ("event-1", "receipt-1")
+    assert packet.decisions == ("keep native instructions authoritative",)
+    assert packet.continuation_ref == "task://task-structured/next-step"
     assert "must never be persisted" not in json.dumps(packet.to_dict())
+    stored = json.loads(
+        (tmp_path / "state" / "handoffs" / f"{packet.handoff_id}.json").read_text()
+    )
+    assert stored["continuation_ref"] == "task://task-structured/next-step"
+    rendered = render_handoff_markdown(packet)
+    assert "keep native instructions authoritative" in rendered
+    assert "task://task-structured/next-step" in rendered
 
 
 def test_structured_summary_supersedes_same_task_but_rejects_other_task(
@@ -193,6 +203,68 @@ def test_active_handoff_requires_explicit_compare_and_swap(tmp_path: Path) -> No
     assert load_active(tmp_path, project_id=PROJECT).handoff_id == first.handoff_id
 
 
+def test_backend_suggestion_does_not_expire_or_replace_active_handoff(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from flowmory import context
+    from flowmory.project_id import record_project
+
+    project = tmp_path / "suggestion-project"
+    project.mkdir()
+    project_id = record_project(tmp_path, project).project_id
+    packet = create_handoff(
+        tmp_path,
+        project_id=project_id,
+        task_id="active-task",
+        objective="continue the active task",
+        current_state="paused for handoff",
+        source_tool="claude-code",
+        decisions=("preserve the current contract",),
+        continuation_ref="task://active-task/resume",
+    )
+    packet_path = tmp_path / "state" / "handoffs" / f"{packet.handoff_id}.json"
+    active_path = tmp_path / "state" / "handoffs" / f"active-{project_id}.json"
+    packet_before = packet_path.read_bytes()
+    active_before = active_path.read_bytes()
+    suggestion = {
+        "kind": "workflow",
+        "claim": "background-only suggestion " * 2000,
+        "scope": [project_id],
+        "status": "inferred",
+        "approval": "unapproved",
+    }
+    assert context._scoped_record(suggestion, project_id) is not None
+    monkeypatch.setattr(
+        context,
+        "load_analysis_suggestions",
+        lambda *args, **kwargs: [suggestion],
+    )
+
+    report = context.build(
+        tmp_path,
+        tool="codex",
+        project_path=str(project),
+        format="json",
+    )
+
+    assert report.data["active_handoff"]["handoff_id"] == packet.handoff_id
+    assert report.data["historical_handoff"] is None
+    assert report.data["active_handoff"]["continuation_ref"] == "task://active-task/resume"
+    assert report.data["active_handoff"]["decisions"] == ("preserve the current contract",)
+    assert report.data["analysis_suggestions"] == []
+    assert packet_path.read_bytes() == packet_before
+    assert active_path.read_bytes() == active_before
+    markdown_report = context.build(
+        tmp_path,
+        tool="codex",
+        project_path=str(project),
+        format="markdown",
+    )
+    active_markdown = markdown_report.markdown.split("## Active Handoff", 1)[1].split("\n## ", 1)[0]
+    assert "continuation_ref: task://active-task/resume" in active_markdown
+    assert "preserve the current contract" in active_markdown
+
+
 def test_list_handoffs_does_not_duplicate_active_pointer(tmp_path: Path) -> None:
     packet = _seed(tmp_path)
     assert [item.handoff_id for item in list_handoffs(tmp_path)] == [packet.handoff_id]
@@ -278,4 +350,5 @@ def test_invalid_payloads_are_normalized_not_crashed(tmp_path: Path) -> None:
     packet = HandoffPacket.from_dict(payload)
     # Whitespace is replaced with a fresh uuid; everything else sticks.
     assert packet.handoff_id.strip() != ""
+    assert packet.continuation_ref == ""
     assert packet.project_id == PROJECT

@@ -19,6 +19,7 @@ from typing import Any, Iterable
 from uuid import uuid4
 
 from flowmory import project_id
+from flowmory.runtime_lock import runtime_locked
 from flowmory.user_scope import ensure_user_scope
 
 FEDERATION_DIR = Path("state/federation")
@@ -436,13 +437,28 @@ def _admitted_events(root: Path, *, owner_id: str) -> dict[str, tuple[Path, dict
     """One authority for event identity, ownership and durable admission."""
     from flowmory.project_memory import classify_event, load_processed_events
     from flowmory.stable_promotion import _active_event
-    return {
-        str(event["event_id"]): (path, event)
-        for path, event in load_processed_events(root)
-        if event.get("event_id") and event.get("project_id")
-        and all(event.get(key) in (None, owner_id) for key in ("owner_id", "user_id"))
-        and _active_event(event) and classify_event(event).durability == "durable"
-    }
+
+    candidates: dict[str, list[tuple[Path, dict[str, Any]]]] = {}
+    for path, event in load_processed_events(root):
+        event_id = str(event.get("event_id") or "")
+        if event_id:
+            candidates.setdefault(event_id, []).append((path, event))
+    # Keep every candidate until identity has been checked. A dict comprehension
+    # here would silently let the last same-ID event replace earlier evidence.
+    admitted = {}
+    from flowmory.local_tools import restored_event_authorized
+
+    for event_id, matches in candidates.items():
+        eligible = []
+        for path, event in matches:
+            owner_matches = all(event.get(key) in (None, owner_id) for key in ("owner_id", "user_id"))
+            restored = not owner_matches and restored_event_authorized(root, None, path)
+            if (event.get("project_id") and (owner_matches or restored) and _active_event(event)
+                    and classify_event(event).durability == "durable"):
+                eligible.append((path, event))
+        if len(eligible) == 1:
+            admitted[event_id] = eligible[0]
+    return admitted
 
 
 def _admitted_claims(root: Path, *, owner_id: str, record_sources: set[tuple[str, str]] | None = None) -> list[dict[str, Any]]:
@@ -849,6 +865,7 @@ def _render_conflicts(claims: list[dict[str, Any]], release_id: str) -> str:
     return "\n".join(lines).rstrip() + "\n"
 
 
+@runtime_locked
 def compile_federated_memory(root: Path, *, owner_id: str | None = None) -> dict[str, Any]:
     """Compile and atomically publish the current native-memory federation."""
 
@@ -950,6 +967,7 @@ def compile_federated_memory(root: Path, *, owner_id: str | None = None) -> dict
     }
 
 
+@runtime_locked
 def load_published_memory(root: Path, *, limit: int | None = 24) -> dict[str, Any]:
     payload = _load_release(root)
     claims = payload.get("claims", [])
@@ -957,22 +975,17 @@ def load_published_memory(root: Path, *, limit: int | None = 24) -> dict[str, An
     # A reviewed publication may be recalled before the next runner cycle.
     # Source withdrawal must still invalidate it immediately, including when
     # an old release is selected for historical recovery.
+    from flowmory.evidence import resolve_workflow_record_sources
+
+    owner_id = ensure_user_scope(root, create=False)
     record_sources = set()
     for record in claims:
         if not isinstance(record, dict) or record.get("kind") != "workflow_record":
             continue
-        hashes = {str(row.get("event_id")): row.get("content_sha256")
-                  for row in record.get("source_records", []) if isinstance(row, dict)}
-        for source in record.get("provenance", []):
-            try:
-                source_path = Path(source["source_path"]).resolve()
-                current_event = json.loads(source_path.read_text(encoding="utf-8"))
-                digest = hashlib.sha256(json.dumps(current_event, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-            except (KeyError, OSError, ValueError, TypeError):
-                continue
-            if hashes.get(str(source.get("event_id"))) == digest:
-                record_sources.add((str(source["event_id"]), str(source_path)))
-    current = _admitted_claims(root, owner_id=ensure_user_scope(root, create=False), record_sources=record_sources) if any(
+        resolved_sources = resolve_workflow_record_sources(root, record, owner_id=owner_id)
+        if resolved_sources:
+            record_sources.update((event_id, str(path)) for event_id, path in resolved_sources)
+    current = _admitted_claims(root, owner_id=owner_id, record_sources=record_sources) if any(
         isinstance(c, dict) and (c.get("source_type") == "admitted-memory"
                                 or c.get("publication_inputs")) for c in claims
     ) else []
@@ -1005,6 +1018,7 @@ def load_published_memory(root: Path, *, limit: int | None = 24) -> dict[str, An
     }
 
 
+@runtime_locked
 def restore_federated_release(root: Path, release_id: str, *, owner_id: str | None = None) -> dict[str, Any]:
     """Restore a previously generated release without touching raw evidence."""
 
