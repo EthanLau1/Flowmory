@@ -165,6 +165,8 @@ test('native Hook guidance separates configuration, host approval, and a real ca
       ? ['原生 Hook 配置、信任与回调', '检查配置状态', '宿主信任或批准', '检查真实回调', '无法从配置文件推断此状态']
       : ['Native Hook setup, trust, and callbacks', 'Check configuration status', 'Host trust or approval', 'Check for a real callback', 'cannot infer this state from a configuration file'];
     for (const text of expected) assert.ok(html.includes(text), text);
+    assert.ok(html.includes('flowmory hub install-ide-hooks'));
+    assert.ok(html.includes(language === 'zh' ? '项目绑定状态不能代替原生 Hook 安装检查' : 'Project binding status does not establish native Hook installation'));
   }
 });
 

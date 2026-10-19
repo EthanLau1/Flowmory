@@ -43,6 +43,7 @@ def test_companion_uses_host_bound_bridge_without_persisting_host_text() -> None
     assert "native-instruction-file-ready" in source
     assert "context_sha256" in source
     assert "host_proof" in source
+    assert "next_action, continuation_ref" in source
     assert 'FLOWMORY_HOST_BRIDGE: "1"' in source
     assert "workspaceFolders" in source
     assert "prompt" not in source.lower()

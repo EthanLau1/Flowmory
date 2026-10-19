@@ -29,7 +29,8 @@
 3. 输入该快照的原恢复码。**无需先初始化新保险库。**
 4. 点击「准备并验证恢复」。此时先在暂存目录解密和校验，不会直接启用。
 5. 检查结果，再点击「确认启用」。启用会更新目标工作区，建议先用空白工作区。
-6. 在“添加工具”中预览并确认目标项目的配置，再打开实际 AI 工具检查恢复内容。恢复不会自动改写旧电脑记录中的项目。界面的“已启用”不代表 AI 工具已经读取。
+6. 在“恢复项目绑定”中选择来源项目、本机现有目录和工具，预览并确认配置后，再打开实际 AI 工具检查恢复内容。恢复不会自动改写旧电脑记录中的项目。界面的“已启用”不代表 AI 工具已经读取。
+7. 服务重启后，重新开启本地访问，在“恢复作业与读回证据”中选择已保存作业。人工报告、原生读回和事务历史分别显示。
 
 新备份不包含本机登录状态和用户身份标记；导入含旧电脑身份标记的旧备份时，校验原内容后保留目标电脑的身份，避免换设备后锁死。
 
@@ -43,7 +44,7 @@
 
 恢复激活先准备完整新目录，再写事务日志并交换目录。运行中失败会回滚；进程被终止后，在下一次 API 请求或恢复接续准备前恢复。若提交持久性无法确认，会显示“需要复核”，不会声称已经回滚。目标电脑的身份、登录、本地保险库元数据和演示配置会保留；这些机器专属文件不计入“已恢复文件”数量。
 
-激活期间请先停下其他会写入该 runtime 的 AI 工具或进程。进程重启后，先让网关请求或恢复接续准备完成事务恢复，再继续使用外部 AI 工具。尚未启用的内存作业需要重新准备；已经启用的任务有独立激活回执。
+Flowmory 的读写入口共用运行目录事务锁；激活期间仍请停下绕过该锁直接写入 runtime 的其他进程。进程重启后，先让受保护的请求完成事务恢复，再继续外部工具。准备后的作业保存在本机事务目录，保持暂存目录后可从作业列表续接；已经启用的任务另有激活回执。设计与验收标准见 [RESTORE-CONTINUITY.md](RESTORE-CONTINUITY.md)。
 
 **明文落盘：** 以下路径均相对于运行数据根目录：`.restore-staging/恢复作业ID` 是解密后的待恢复快照；`.restore-transactions/恢复作业ID/incoming` 是准备启用的新目录；`.restore-transactions/恢复作业ID/previous` 保留原目标数据。当前活动运行数据同样是明文。暂存及事务目录的 `0700` 权限限制其他系统用户访问，**不等于加密**，无法防止同一系统用户的恶意程序或管理员读取。请选个人专用、非共享、非云同步的运行目录，并保护磁盘及其备份；磁盘加密也不保护已登录用户可读取的文件。
 
@@ -101,6 +102,11 @@ not guarantee Python memory zeroization or cancel in-flight operations.
 → enter the original recovery code → Prepare & verify restore → inspect →
 Confirm & activate. A new vault is not required. Native AI-tool readback is a
 separate check.
+
+Then use **Restored project binding** to select the source project, current
+directory and tool; preview and confirm before writing configuration. After a
+service restart, renew local access and select the persisted restore job.
+Manual reports, native readback and transaction history remain separate.
 
 **Restore without Flowmory:** disconnect the internet, open the saved
 `Flowmory-Recovery.html` in modern desktop Chrome/Edge, select the snapshot,

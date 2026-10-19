@@ -1,7 +1,7 @@
 {
   "project": "Flowmory",
   "repository": "https://github.com/EthanLau1/Flowmory",
-  "verified_on": "2026-10-17",
+  "verified_on": "2026-10-19",
   "files": [
     {
       "path": ".github/workflows/ci.yml",
@@ -21,7 +21,7 @@
     },
     {
       "path": "README.md",
-      "sha256": "6f10477f82267dc7675380715c1da527c04f143499ecc1c5405bc553859feb43"
+      "sha256": "7eb11f9414a56504c5f1b8d8cfdc1e2f578a3b827e810d4795ea5a45e908f95a"
     },
     {
       "path": "adapters/__init__.py",
@@ -33,7 +33,7 @@
     },
     {
       "path": "adapters/hooks/_common.py",
-      "sha256": "bf8f9a29080654226963b3aa7cc6b1bfab0ebc45a28aa067a1c4b26f3e49cd6a"
+      "sha256": "78ca3dc0577475afb9ed407143b621ed899aff2c56062055222302d05293541c"
     },
     {
       "path": "adapters/hooks/antigravity_native.py",
@@ -121,19 +121,23 @@
     },
     {
       "path": "docs/INTEGRATION.md",
-      "sha256": "6a1dc2edcb784de25c85f98f5d6f76ee3da2a3deed5b43c4e72636cfc2980e86"
+      "sha256": "4f8b19fe10423185a26184200282071bae47a841799b5e9abb00dd99cb45f8bf"
     },
     {
       "path": "docs/LOCAL-RECOVERY.md",
-      "sha256": "26caa72f3ee9d0daa493b8a436206656b87296cf8f78708959a1a7f171d42caa"
+      "sha256": "7fdae94b5ea6b9bb6e5e5604eb1dfdd0e8bed7032cfde5493f1ccea8204f25da"
+    },
+    {
+      "path": "docs/RESTORE-CONTINUITY.md",
+      "sha256": "ff823f1af65b84ff939bba572537dee2d85f3130c78463a14fc0039809ee30ec"
     },
     {
       "path": "docs/REVIEW.md",
-      "sha256": "bc4e86c20380f2d930f82b87a1bdfdbe62f15bce123319eea535b3e9e78b768a"
+      "sha256": "c594898decc48730d74f5db10c89d6356daa95e46ec4e42237da2b9f52678b47"
     },
     {
       "path": "docs/VERIFICATION.md",
-      "sha256": "34c149f17b0f58b703231fe09cb155bba21ae945b1f634bf065cae7465133623"
+      "sha256": "3e1a91650ff2db31149640d85fc1d930ccd4a08537b108a2af7e5d72735a32fd"
     },
     {
       "path": "examples/sample_project/README.md",
@@ -173,7 +177,7 @@
     },
     {
       "path": "flowmory/backup.py",
-      "sha256": "723473bbb89cc89dc55134c02ab7306cd557f65b70947df0005eba2ab969901c"
+      "sha256": "690bd7f193ee1f368eac639f7c200f0fa9f85d43b126192e80bf075e04af4e87"
     },
     {
       "path": "flowmory/behavior_contract.py",
@@ -221,7 +225,7 @@
     },
     {
       "path": "flowmory/context.py",
-      "sha256": "793cfca65660558cf260589ee799938a290d94fb773ee2266c6e559f577f5fe0"
+      "sha256": "78bfc8a483bcc7de85cfd56f56f95d76f057f63348cd8eac0d2f8859d75be012"
     },
     {
       "path": "flowmory/cycle_receipt.py",
@@ -245,7 +249,7 @@
     },
     {
       "path": "flowmory/demo_workflow.py",
-      "sha256": "b7cc73d3a3e01994120b0c6f58347e52f3ef36f704aa56855f942e8a1d712a4d"
+      "sha256": "c1f373125fa69b8601bd1d77d3d422845a47cbc77f2231e815d3f02e41b67d31"
     },
     {
       "path": "flowmory/eval.py",
@@ -257,7 +261,7 @@
     },
     {
       "path": "flowmory/evidence.py",
-      "sha256": "c9f79d36feb24c3b45b12869be5ff1750de872e09cf35928d3272a2918cf1e77"
+      "sha256": "77c11eebd32f12e354ea86b04bb7fe873e32b5b62d38796e23cb0c38ad5959f1"
     },
     {
       "path": "flowmory/export.py",
@@ -269,15 +273,15 @@
     },
     {
       "path": "flowmory/forget.py",
-      "sha256": "1e5cc99a92b8cc49089f1525aba8d4cbe7cf94f1d2c9ee09650d25157027f463"
+      "sha256": "1cc58a416b85dfb1801b42138cd5a5135afc43ead8b4e692e14ccc7f81c07d6d"
     },
     {
       "path": "flowmory/gateway.py",
-      "sha256": "c2428828c71d988fb0d68d920a61017129074484878291e4f5510d55d99151e1"
+      "sha256": "0536e4f3c82d78dd14eafbde11f5b137eb946b1d4d937812788f482218dbf6d4"
     },
     {
       "path": "flowmory/handoff.py",
-      "sha256": "96d8eeb47690cc1f7ed9b31d2ca9bbba75fbb9340d4c0377c615b9420c31800c"
+      "sha256": "a8f18155ba26531f1b9166b5fcf088c25b2c91a412aa6110347ed79e28e7f60a"
     },
     {
       "path": "flowmory/harvest.py",
@@ -289,11 +293,11 @@
     },
     {
       "path": "flowmory/hooks_gen.py",
-      "sha256": "fb4eb6e05829fa62150fab934ae70a3dda219b30d8362b52510af995f1c1cc39"
+      "sha256": "f9cecdd9d699dbe692467164d01a0699850f89cb8f33bd9642630e2f2d784be1"
     },
     {
       "path": "flowmory/hub_service.py",
-      "sha256": "e07039d7728de726fc64aabbdc959def2a53c30c7073fa1f99e02ad810f0ea93"
+      "sha256": "f440e45c96bf462bc57b82cb5cd873a2ae770084e4fcf4b2bc3580a47b9d3001"
     },
     {
       "path": "flowmory/ide_companion.py",
@@ -305,7 +309,7 @@
     },
     {
       "path": "flowmory/ingest.py",
-      "sha256": "2020e698d3d342986eec81983b33910d59a158fb8f837d7554841c651c51f906"
+      "sha256": "575346612ae8ad8203513dc834da087f4ec65721dd7b6147ff43d5ea7f3c0002"
     },
     {
       "path": "flowmory/init_scaffold.py",
@@ -321,11 +325,11 @@
     },
     {
       "path": "flowmory/lifecycle.py",
-      "sha256": "0ee9e047d6e25e2fcbedd710952baf0c029a6a1c02c2b4ca13572cc0cdfca6bd"
+      "sha256": "48f16d1807cc8e8ab651ac30527fb94cb1797fecb8f7f9f8fb709322e1c5955f"
     },
     {
       "path": "flowmory/local_tools.py",
-      "sha256": "650b2ca226e856d440603fb2e4a908302b6941cdb69af22d6f1f4c85cf46c145"
+      "sha256": "a58d3e4ef31033685ac884265e8f248ce736e8c19fa21894886371a75b8ed268"
     },
     {
       "path": "flowmory/lockfile.py",
@@ -337,7 +341,7 @@
     },
     {
       "path": "flowmory/memory_api.py",
-      "sha256": "3314e6694bcd2635f6d9d9b353d28e91ab24417d08d9768cd041949ad3b96e67"
+      "sha256": "1a2a1ac4239a4c2cd3fdde053a354ace41b8e310db9e102933b5bfc86344a4f4"
     },
     {
       "path": "flowmory/memory_compiler.py",
@@ -345,7 +349,7 @@
     },
     {
       "path": "flowmory/memory_federation.py",
-      "sha256": "4818ced6e7471b2709c429b70a6891208d7f89244389d741480d99b55803796b"
+      "sha256": "50b1f7c5307577d5f08ad9835a0d26645ac112b70cfa2fb4582bc835f9ddd41c"
     },
     {
       "path": "flowmory/migration.py",
@@ -365,11 +369,11 @@
     },
     {
       "path": "flowmory/project_id.py",
-      "sha256": "7dc1dd7e8fc5d5505d2f586818b2201e35131612cd7bdd1864bfbfb636b96dce"
+      "sha256": "322cb2214b906d491b0084c4f96d609dada7d3ebd332ec09bc198a7db545bb6f"
     },
     {
       "path": "flowmory/project_memory.py",
-      "sha256": "77c7cbc5748dbe07a67967d494627e55a6fd776bdfd9e829d5529afeaae26148"
+      "sha256": "daff88c1b65c0ee0a22808e88781cc46faea12ebd651dd1152ea3bd1aa30b3df"
     },
     {
       "path": "flowmory/promote.py",
@@ -405,11 +409,11 @@
     },
     {
       "path": "flowmory/recall.py",
-      "sha256": "aa54973374b9f78b46a002536a69ffd63ac084afc594403e676dfd5ec8dc9c29"
+      "sha256": "28b544917df0378ee30f64aa68e5bb9c9de3dea06fc6f741420ac1f1a372bfb5"
     },
     {
       "path": "flowmory/registry.py",
-      "sha256": "dea746a46f3b15b1b320942113335f779b1e3ab4ff4e1dd54976ff1550a2e098"
+      "sha256": "b36df9a7bab6f538b7ea8bba8f1a0fb28e66944f545eb3b81bf99f6513c17216"
     },
     {
       "path": "flowmory/resources/__init__.py",
@@ -421,7 +425,7 @@
     },
     {
       "path": "flowmory/restore_activation.py",
-      "sha256": "3acdd63be6cb5a2b4158acf5bf1b294a94f8f636dfedd8247cf9382fad15ca83"
+      "sha256": "fcbb5c48f95139d0965a4b9862f52afbe3433bf51616560a223cf78161811306"
     },
     {
       "path": "flowmory/review.py",
@@ -433,7 +437,11 @@
     },
     {
       "path": "flowmory/runner.py",
-      "sha256": "87ec6a2960433d9b939a109726185ca1fd564bc294b3249a531fe5d0f6d0809b"
+      "sha256": "6e463721f0aeed5898545f4eafd7e504853c661a7272a2f8c9792293f5c404de"
+    },
+    {
+      "path": "flowmory/runtime_lock.py",
+      "sha256": "4217674c53a3703cd6a1dca52c67e3646cfe8e4d5eba99bccd5f49fd45cff981"
     },
     {
       "path": "flowmory/schema.py",
@@ -489,7 +497,7 @@
     },
     {
       "path": "integrations/ide-companion/extension.js",
-      "sha256": "be940b13e60b12426eb25af4e2c4b73de2a7db481fd08369f44135686eab5760"
+      "sha256": "be8543995a4790e0ed2c69715a2b536ad132f38ebf8ab81b5a7db39745db169e"
     },
     {
       "path": "integrations/ide-companion/package.json",
@@ -497,7 +505,7 @@
     },
     {
       "path": "integrations/opencode/flowmory.ts",
-      "sha256": "2baaa21cb2d97b8ab21d1bca2f111e18b57b4c34969acbf7e07dee0f54f6a8ae"
+      "sha256": "c88c215e9e999b4baa117ee38355cfaaf36f45980c86cc695c3aa6ca2990af93"
     },
     {
       "path": "mcp/__init__.py",
@@ -509,7 +517,7 @@
     },
     {
       "path": "mcp/flowmory_server.py",
-      "sha256": "663cdcf0d8661f7c6b589b74d3a13085351d0c5e310bf52f2d9f524c63c6c910"
+      "sha256": "af58ce296920b08b70a9d4c45c363e94fb2009a359de1baae8f9bebcd8a92c35"
     },
     {
       "path": "pyproject.toml",
@@ -581,11 +589,11 @@
     },
     {
       "path": "tests/host-opencode.ts",
-      "sha256": "d289916b2ddcb6a377ba8487eff43c42c4740d92cfd2293dc5d55f2932fe0119"
+      "sha256": "bb9947c49a88956778e800373aeb624cc899ec88c71ebe1e90d786778c7abb96"
     },
     {
       "path": "tests/test_alignment_contract.py",
-      "sha256": "08d67fb97615b0efb9354984d0105f71b3edecd43b8169b1437da6b5ab08cffe"
+      "sha256": "daf9ffdc7581047c705e7b2eac2ff062ca3abbca7a4df14ca4cdfe11e32ab206"
     },
     {
       "path": "tests/test_alignment_review_cli.py",
@@ -621,7 +629,7 @@
     },
     {
       "path": "tests/test_audit_fixes.py",
-      "sha256": "7162a6eb0330ec028a5500c1e5b841416960f7cb5c4be35c701c6eee00b73833"
+      "sha256": "51a1900eb1bc0dcad7c9d8d5704b5ce3b2e84be9bbd01c035fd0038681e2cdd3"
     },
     {
       "path": "tests/test_audit_health.py",
@@ -705,7 +713,7 @@
     },
     {
       "path": "tests/test_context.py",
-      "sha256": "39b3c4246f62e4a317efd4fb81c569b11a6de9a3850c5c094c766e96952a5597"
+      "sha256": "009120e8589fe87b62629e93771cf2e87191880388f69c6b709820064876c10b"
     },
     {
       "path": "tests/test_context_project_scope.py",
@@ -737,7 +745,7 @@
     },
     {
       "path": "tests/test_demo_gateway.py",
-      "sha256": "3479f76352f2cbe2065a815103e65b82d54a264e46f07188d1c85b8f719d8d84"
+      "sha256": "6f717b52c0f092ae3709261ea3394625f6b5efd30e48df4412a9ef6e5ae098ef"
     },
     {
       "path": "tests/test_demo_native.py",
@@ -753,7 +761,7 @@
     },
     {
       "path": "tests/test_demo_workflow.py",
-      "sha256": "3534b5e2c4a94af43f6821aec0ceafa063e8448cec253cbe781a03ca70df783e"
+      "sha256": "517426c62329b7cc85b500070ed169a273dfc7addc9c59c30d495210d75fcb3c"
     },
     {
       "path": "tests/test_deterministic_federation_quality.py",
@@ -801,7 +809,7 @@
     },
     {
       "path": "tests/test_handoff.py",
-      "sha256": "d5d1695c3f735af5a0dda62ef42322d3aa8dcfdd23ac43c462c6351fec108ae0"
+      "sha256": "13dbb400e7dc657b048239510de991f7d3b100ed6554d4bf59077733a36ebf9c"
     },
     {
       "path": "tests/test_harvest_slimming.py",
@@ -813,7 +821,7 @@
     },
     {
       "path": "tests/test_host_repairs.py",
-      "sha256": "fe2cbf28d186d9550bc55eaf27cbb6e18a8f2034af4aa4b320f0ef05f1936bd5"
+      "sha256": "f5aa1e856eb9e000e32468198c1359234a954c246ecde13bb1043ec3e28248b9"
     },
     {
       "path": "tests/test_hub_service.py",
@@ -825,7 +833,7 @@
     },
     {
       "path": "tests/test_ide_companion.py",
-      "sha256": "e34be1a57c63f7057dfc9437b36da3dbdc8c3768b83e0ef7ecce65ab9b6aebd3"
+      "sha256": "026c94e94b8d0b2db24403a96279deaed8ccaf9dea327bf9532b89dbc412f403"
     },
     {
       "path": "tests/test_ide_result_observers.py",
@@ -905,7 +913,7 @@
     },
     {
       "path": "tests/test_native_task_recall.py",
-      "sha256": "c2a6a0d2a9676f65fbbe55e8f038e971c1ac5450d36e1382780f3d3c01ed4377"
+      "sha256": "8bf0385652a03ab5863ce008d682fd81873b3bb21001b072b949fa5bb992ffb7"
     },
     {
       "path": "tests/test_no_model_organization.py",
@@ -917,7 +925,7 @@
     },
     {
       "path": "tests/test_observed_workflows.py",
-      "sha256": "faf6840e2982c78d2e68d874b8251473abcf717424a36ca554c1aee02a4c9acd"
+      "sha256": "75eb1e40e8caea3ae61645b8fd9e4afee14233a9344979f65c3e9fea36e90825"
     },
     {
       "path": "tests/test_opencode_integration_contract.py",
@@ -945,7 +953,7 @@
     },
     {
       "path": "tests/test_project_id.py",
-      "sha256": "55c54f6d6e67862521728c64b348e580e90a562bcf20e89a2ba77d5518c0fd32"
+      "sha256": "7bd09c179a6f6c8c9083b15ee2cdfd070f26f7a0fe05f6559a55970172c65255"
     },
     {
       "path": "tests/test_project_memory.py",
@@ -992,6 +1000,10 @@
       "sha256": "8b28b7ac6a39ab1870abd9ccf0ff11119cabb84b38d3a2feb9a2fab4e8313fde"
     },
     {
+      "path": "tests/test_restore_jobs_p1.py",
+      "sha256": "2b3142b2e92e9321eeb4d6dffa37f61f79423d2be110c4206feb74faf30c396d"
+    },
+    {
       "path": "tests/test_retain_dedup.py",
       "sha256": "d1046edf683a51b1877338dad3fe1c530f08b287ec4b40ef1fbd0ba7a61d76cf"
     },
@@ -1018,6 +1030,10 @@
     {
       "path": "tests/test_runtime_install.py",
       "sha256": "5c575d6cb227703b172871b3cddfc02c771cffa37a6554bbd90644e542231aa2"
+    },
+    {
+      "path": "tests/test_runtime_lock.py",
+      "sha256": "52427ef9bbd809f228f7ca2e8b28bb7867d564026d9e22ea8a378f808935c49f"
     },
     {
       "path": "tests/test_runtime_repair.py",
@@ -1061,7 +1077,7 @@
     },
     {
       "path": "tests/test_tool_binding.py",
-      "sha256": "76937860010f38a568fd8ee663633c24f5848b02a5b19f27b7b9e098d0c858ec"
+      "sha256": "aea0ddee06eb7f6d9c5c4ad53b96b4c366e7e67eab971a1ffbffd9e5244aa408"
     },
     {
       "path": "tests/test_tool_registry.py",
@@ -1141,7 +1157,7 @@
     },
     {
       "path": "web/src/App.tsx",
-      "sha256": "fc0483b1108dbfebc6086cbe42ba906e5b10fb177a6882725b3518ec2b6cf4b8"
+      "sha256": "a6f6fe95c0baa4b0cf976aa0428692db56921ace3dd30deffd6739d194d04453"
     },
     {
       "path": "web/src/RecallSearch.tsx",
@@ -1169,7 +1185,7 @@
     },
     {
       "path": "web/src/api/endpoints.ts",
-      "sha256": "dac43997c0fb720e6ee0f62420c9e9a86e0ecafb5df381395642ef2923575c12"
+      "sha256": "a99952846ab0f6e489f13bb7b4517bd0e9e05932976b383e8dd8f003062b1f28"
     },
     {
       "path": "web/src/api/recall.ts",
@@ -1197,7 +1213,7 @@
     },
     {
       "path": "web/src/i18n.ts",
-      "sha256": "a6468c27726becc2d3afa39cdc0fece1934e3149cd18b9e2c9e3ad0bf0bef6a9"
+      "sha256": "85ef892e83ada0d120d3c9dda71e9d9b52dbca3cb4dd8a54b9874eecd333d210"
     },
     {
       "path": "web/src/index.css",
@@ -1225,11 +1241,11 @@
     },
     {
       "path": "web/tests/demo-flow.test.mjs",
-      "sha256": "170590370d70ca58774d5af1bbc43569d51521bc598c374170df825df2d8d53f"
+      "sha256": "14532c9b4787dca4d9a5cab85631274b245e4e754d0b00bb5ec6e9dec0987c0a"
     },
     {
       "path": "web/tests/i18n.test.mjs",
-      "sha256": "c0721b22e3d5ac06dc9a5618273f28c31b05cff3d8171a4d82feaa8d2ca58e85"
+      "sha256": "c3c0962eaf719566ea26867fa5c61c76b8cbed955e4616ea988d0344fb07c829"
     },
     {
       "path": "web/tests/navigation-contract.test.mjs",

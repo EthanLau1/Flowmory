@@ -799,7 +799,7 @@ export default function App() {
         <details className="advanced"><summary>{t("Tool integration details")}</summary><p className="small-copy">{t("Automation:")} {statusLabel(discovery?.automation.status || discovery?.automation.core_status)}</p>{detected.map(tool => <div className="detail" key={tool.tool_id}><strong>{tool.display_name}</strong><p>{t("Location:")} {statusLabel(tool.host_probe?.status || 'discovered')}  · {t("Configuration:")} {statusLabel(tool.configured ? 'configured_unverified' : 'not_configured')}</p><p>{t("Memory capture:")} {statusLabel(tool.capture_status)}  · {t("Context delivery:")} {statusLabel(tool.delivery_status)}</p>{tool.status_reason && <p>{systemText(tool.status_reason, language)}</p>}<button disabled={!backendReady || !runtime?.demo || managementBusy || !projectPath.trim()} onClick={() => void previewPlan(tool.tool_id)}>{t('预览接入计划')}</button></div>)}</details>
         <details className="advanced" id="native-hook-guidance"><summary>{t('原生 Hook 配置、信任与回调')}</summary>
           <ol>
-            <li><strong>{t('检查配置状态')}</strong> — {t('检查工具详情中的配置状态；它只说明 Flowmory 找到了配置，不代表宿主已经信任或执行。')}</li>
+            <li><strong>{t('检查配置状态')}</strong> — {t('检查 flowmory hub install-ide-hooks 的安装输出及其报告的配置文件；updated / already current 只证明配置状态。项目绑定状态不能代替原生 Hook 安装检查。')}</li>
             <li><strong>{t('宿主信任或批准')}</strong> — {t('如果工具要求信任确认或批准，请在该工具中完成；Flowmory 无法从配置文件推断此状态。')}</li>
             <li><strong>{t('检查真实回调')}</strong> — {t('在宿主中运行一次受支持的生命周期操作，再检查采集或交付证据。发现工具、写入配置和手工报告都不等于真实回调。')}</li>
           </ol>

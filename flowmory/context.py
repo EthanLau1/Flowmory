@@ -362,10 +362,9 @@ def build(
     resolved_id: str | None = None
     if project_path:
         resolved_id = _resolve_id_for_context(root, project_path)
-        # Project pages might still live under the resolved git-style
-        # sha1-16 id (legacy layout) — try both.
+        # Legacy page lookup must never replace a human-approved identity.
         page = project_memory.project_page_path(root, resolved_id)
-        if not page.is_file():
+        if not page.is_file() and not project_id.approved_project_for_path(root, project_path):
             for variant in (
                 project_id.resolve_project_id(project_path).project_id,
             ):

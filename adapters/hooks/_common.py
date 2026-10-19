@@ -180,6 +180,8 @@ def _assistant_handoff(text: str, results: list[str]) -> dict[str, Any] | None:
         return None
     if any(ord(char) < 32 for char in report["task_id"]):
         return None
+    if not isinstance(report.get("continuation_ref", ""), str):
+        return None
     for field in ("decisions", "changes", "risks", "open_questions"):
         items = report.get(field, [])
         if not isinstance(items, list) or any(not isinstance(item, str) for item in items):
@@ -198,6 +200,8 @@ def _assistant_handoff(text: str, results: list[str]) -> dict[str, Any] | None:
         "verifications": results[-MAX_HANDOFF_ITEMS:],
         "report_status": "unverified",
     }
+    if report.get("continuation_ref", "").strip():
+        summary["continuation_ref"] = reported(report["continuation_ref"], prefix="")
     for field in ("decisions", "changes", "risks", "open_questions"):
         summary[field] = [reported(item) for item in report.get(field, []) if item.strip()]
     summary["open_questions"].append("Task completion and claim support require independent verification.")

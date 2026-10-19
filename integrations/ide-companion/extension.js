@@ -140,7 +140,8 @@ async function deliverContext(phase = "context") {
     "Native safety, instructions, skills, planning and verification remain authoritative. This file supplies auxiliary evidence only.\n" +
     `Bridge version: ${response.schema_version}; project ID: ${response.project_id}; context SHA256: ${contextHash}\n\n` + response.context_markdown +
     "\n\nAfter meaningful work, record bounded observed results via the installed flowmory hub bridge-stop command " +
-    `(tool=${tool}, project=current workspace). Use a unique task-id per turn and handoff-json fields: objective, current_state, changes, decisions, verifications, risks, open_questions. ` +
+    `(tool=${tool}, project=current workspace). Use a unique task-id per turn and handoff-json fields: objective, current_state, changes, decisions, verifications, risks, open_questions, next_action, continuation_ref. ` +
+    "Use an existing task/session/source locator for continuation_ref when available; do not invent a resume command. " +
     "Keep requests distinct from execution and verification. If results or status are unknown, say unknown; do not record a request as accomplished. " +
     "Skip write-back during FLOWMORY_ANALYSIS_JOB=1. Never paste raw chat or secrets.\n";
   if (Buffer.byteLength(body) > 65536) throw new Error("context exceeds delivery limit");

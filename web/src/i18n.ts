@@ -106,7 +106,7 @@ const english: Record<string, string> = {
   "上下文交付：": "Context delivery:",
   "原生 Hook 配置、信任与回调": "Native Hook setup, trust, and callbacks",
   "检查配置状态": "Check configuration status",
-  "检查工具详情中的配置状态；它只说明 Flowmory 找到了配置，不代表宿主已经信任或执行。": "Check the configuration status in tool details. It only means Flowmory found configuration; it does not mean the host trusts or ran it.",
+  "检查 flowmory hub install-ide-hooks 的安装输出及其报告的配置文件；updated / already current 只证明配置状态。项目绑定状态不能代替原生 Hook 安装检查。": "Inspect the installation output from flowmory hub install-ide-hooks and its reported configuration files. updated / already current describes file state only. Project binding status does not establish native Hook installation.",
   "宿主信任或批准": "Host trust or approval",
   "如果工具要求信任确认或批准，请在该工具中完成；Flowmory 无法从配置文件推断此状态。": "If the tool asks you to trust or approve the hook, complete that in the host tool. Flowmory cannot infer this state from a configuration file.",
   "检查真实回调": "Check for a real callback",

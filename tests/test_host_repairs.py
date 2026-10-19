@@ -307,10 +307,32 @@ def test_only_final_assistant_report_is_parsed():
 
 def test_malformed_structured_report_does_not_create_structured_fields():
     for changes in ({"next_action": ""}, {"task_id": []}, {"changes": [42]},
-                    {"risks": "not a list"}, {"task_id": "bad\nidentifier"}):
+                    {"risks": "not a list"}, {"task_id": "bad\nidentifier"},
+                    {"continuation_ref": ["not a reference string"]}):
         result = _common.host_results({"last_assistant_message": json.dumps(_reported_handoff(**changes))}, host="codex")
         assert "next_action" not in result
         assert result["current_state"].startswith("Assistant report (unverified):")
+
+
+def test_native_assistant_reference_reaches_the_active_packet(tmp_path):
+    from flowmory import context, handoff
+    from flowmory.project_id import resolve_project_id
+
+    reference = "task://synthetic-calculator/continue"
+    report = _reported_handoff(continuation_ref=reference)
+    summary = _common.host_results({"last_assistant_message": json.dumps(report)}, host="claude-code")
+    project = tmp_path / "project"
+    project.mkdir()
+    result = lifecycle.stop(tmp_path, tool="claude-code", project_path=project,
+                            session_id="synthetic-reference-session", task_id=summary["task_id"],
+                            handoff_summary=summary)
+
+    assert result.handoff_created is True
+    packet = handoff.load_active(tmp_path, project_id=resolve_project_id(project).project_id)
+    assert packet.continuation_ref == reference
+    assert f"continuation_ref: {reference}" in context.build(
+        tmp_path, tool="codex", project_path=str(project),
+    ).markdown
 
 
 def test_report_bounds_and_redaction_fit_active_handoff(tmp_path):
@@ -320,6 +342,7 @@ def test_report_bounds_and_redaction_fit_active_handoff(tmp_path):
         objective="Long objective " * 100, current_state="Long state " * 100,
         next_action="Check /tmp/.env/credentials", decisions=["decision " * 100] * 12,
         changes=["updated sample calculator"], risks=["Check /tmp/secrets/key"],
+        continuation_ref="/tmp/.env/credentials",
     )
     summary = _common.host_results({"transcript": [
         {"type": "function_call_output", "output": "Observed test output " * 100},

@@ -82,6 +82,7 @@ export const FlowmoryPlugin: Plugin = async ({ directory, $, client }) => {
     if (!id) return
     const summary = turn && (turn.results.size || turn.reports.size) ? {
       task_id: `opencode:${id}:${turn.id}`,
+      continuation_ref: `opencode:${id}:${turn.id}`,
       objective: "Observed OpenCode turn results",
       current_state: Array.from(turn.reports.values()).at(-1) || "Tool outputs observed; completion unknown",
       verifications: Array.from(turn.results.values()).slice(-8),

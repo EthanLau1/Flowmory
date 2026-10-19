@@ -138,10 +138,14 @@ authenticate an App session or its read. App generation alone cannot complete
 a task. Historical completion remains visible when current code/context changes
 invalidate the result. Automatic App callbacks remain unverified.
 
-`/api/restore/verify-readback` validates a manual report but leaves the job at
-`awaiting_host_readback`, with `verified=false`. Typed marker/session/receipt
-strings alone do not complete native acceptance. Activation can report an empty
-`tools_rebound` list; the UI displays none rather than all adapters.
+`/api/restore/verify-readback` keeps a manual report separate from native
+evidence. It can match a later recorded native read callback to the approved
+directory, source project and current publication; the result is explicitly
+`host-reported`, not proof of model consumption or task completion. Typed
+marker/session/receipt strings alone leave native readback unverified.
+Activation can report an empty `tools_rebound` list; the UI displays none rather
+than all adapters. Durable owner-scoped jobs can be selected after service
+restart and renewed local access. See [RESTORE-CONTINUITY.md](RESTORE-CONTINUITY.md).
 
 ## Continuity and activation hardening — 2026-10-14
 
@@ -152,13 +156,15 @@ and a storage warning; creation/ordinary unlock fail closed. Gateway errors
 `E_KEY_STORAGE`, `E_RESTORE_INTERRUPTED` and `E_RESTORE_COMMIT_UNCERTAIN` have
 bilingual actions. Lock/logout/runtime changes clear UI storage state.
 
-`restore_activation.guard` serializes gateway requests using the stable root
-inode and recovers outstanding journals before identity/auth/data are read.
+`restore_activation.guard` delegates to the shared runtime guard. It serializes
+cooperating Flowmory gateway, CLI, MCP, runner and data-service operations using
+the stable root inode and recovers outstanding journals before data access.
 Activation prepares new trees before modifying active directories, journals
 renames, preserves target machine state, and records approval/manifest in
 `.restore-transactions/JOB/activation.json` outside snapshot data. Restore does
-not automatically rebind old host projects. Other runtime writers must stop
-during activation; this is not global atomicity for independent processes.
+not automatically rebind old host projects. User-approved restore binding is a
+separate preview/apply operation. Writers that bypass Flowmory's guard must stop
+during activation; the guard cannot make arbitrary external file writes atomic.
 Active files, staging, incoming trees and retained previous data are plaintext
 on disk. Owner-only `0700` staging/transaction permissions do not encrypt them.
 Keep the runtime outside shared/cloud-synced folders; no automatic retention or
@@ -178,4 +184,6 @@ and complete its next action; the verifier compares the reported restore job
 and requires a different session locator. Observed App execution and controller
 checks remain separate from independent session authentication: automated
 `app_context_verified`, `native_callback_verified` and `readback_verified` stay
-false, and manual reports do not complete `/api/restore/verify-readback`.
+false for that controlled App route. A manual report alone does not complete
+`/api/restore/verify-readback`; the separate callback-matching path requires a
+current recorded native read receipt.

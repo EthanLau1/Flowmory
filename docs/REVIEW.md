@@ -22,6 +22,10 @@ Follow README.md to build and run. The gateway serves the built frontend and
 `/api` together. The launcher creates independent synthetic data under
 `/private/tmp`; it does not copy the author's personal runtime.
 
+The [restore continuity design](RESTORE-CONTINUITY.md) maps the P0/P1 source,
+implementation sequence and acceptance cases. Dated execution results remain
+in [VERIFICATION.md](VERIFICATION.md).
+
 Review `web/src/App.tsx` → `web/src/api/` → `flowmory/gateway.py` for the active flow.
 Human confirmation remains explicit for configuration and restore activation.
 Local encrypted Format 3 snapshots and staged restoration are implemented.

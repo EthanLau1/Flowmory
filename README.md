@@ -326,9 +326,13 @@ to decrypt it. A code without the backup file cannot recreate lost data.
 4. Inspect the result and select **Confirm & activate** to update the target
    workspace. Flowmory revalidates the staged files and preserves the target
    computer's trusted identity, including when importing older snapshots.
-5. Preview and confirm the target project configuration in **Add a tool** before
-   opening the actual AI tool. Old machine receipts do not authorize automatic
-   writes to host projects. Check restored-context consumption separately.
+5. In **Restored project binding**, select the source project, current local
+   directory and tool; preview the exact changes and confirm them before opening
+   the AI tool. Old machine receipts do not authorize automatic host writes.
+6. After a service restart, renew local access and select the saved restore job.
+   Inspect its manual report, native readback and transaction history separately.
+   The [restore continuity design](docs/RESTORE-CONTINUITY.md) describes identity,
+   provenance and acceptance checks.
 
 Local access uses an expiring session. Vault setup/unlock returns an ephemeral,
 session-bound `key_handle`; the UI retains it only for the current access session.

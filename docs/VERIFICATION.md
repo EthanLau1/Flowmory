@@ -1,5 +1,55 @@
 # Flowmory verification
 
+## Restore continuity P0/P1 — 2026-10-19
+
+The review branch implements the six contracts in
+[RESTORE-CONTINUITY.md](RESTORE-CONTINUITY.md): shared runtime transactions,
+approved project identity, path-independent history, durable restore jobs and
+readback evidence, complete handoff fields, and separate Hook setup/trust/
+callback guidance. Existing workspace styling, model-free organization and
+wallet-free local recovery are retained.
+
+Follow-up review of the tree based on `6ffeeef` reproduced four failing checks
+before repair: a missing approved project page could select another derived
+identity; assistant-report conversion dropped a continuation reference; an
+invalid reference type was accepted; and companion instructions omitted the
+reference field. The fix preserves approved identity even without a generated
+page and carries bounded, sanitized references through native adapters. The
+checked-in OpenCode resource and generated plugin are tested for equality.
+The Hook guidance now points to the installer's actual configuration paths and
+file-state output, rather than the separate project-binding status.
+
+| Check | Result |
+| --- | --- |
+| Final full Python suite | **1,405 passed**, 17 existing warning emissions |
+| Context, native report, companion and OpenCode focused checks | **48 passed** |
+| Frontend suite | **111 passed**, 0 failed |
+| TypeScript check and Vite production build | Passed; existing optional reference chunk >500 kB warning |
+| Synthetic HTTP backup/recovery self-check | Passed; all **15 portable files** hash-match; wrong key, tampering and unapproved activation rejected |
+| Changed Python files and source diff | Ruff and `git diff --check` passed |
+
+Commands are the five commands in RESTORE-CONTINUITY.md. The focused backend
+command selects `test_context.py`, `test_host_repairs.py`,
+`test_ide_companion.py` and `test_opencode_integration_contract.py`. Full-repository
+Ruff additionally reports the unchanged semicolon at `test_app_review.py:65`
+(`E702`); it is outside this repair. Runtime tests use disposable directories
+and synthetic credentials. HTTP checks require permitted local loopback access.
+
+The actual browser recovery flow in this task used a synthetic encrypted
+snapshot: import, activation, source-to-directory binding preview/application,
+service restart and job/binding rehydration. The latest production build was
+reopened to inspect the corrected bilingual Hook instructions. Browser access
+and the self-check do not invoke an organization model.
+
+Native readback tests exercise recorded callback matching with synthetic
+trusted-host inputs. They establish the server contract, not actual native
+Hook approval, a new real-host callback, model context consumption or task
+completion. The historical Claude CLI → Codex App observations below were not
+rerun for this revision. Automatic App loading, a second physical device,
+Linux/Windows gateway acceptance, remote storage and chain transactions remain
+outside this acceptance. Read hosted CI at the current PR head separately;
+local test success does not substitute for its result.
+
 ## Local key-cache lifecycle and documentation — 2026-10-17
 
 Checks ran against the local working tree based on `c160e14c`, using synthetic

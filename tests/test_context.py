@@ -62,6 +62,24 @@ def test_context_json_mode(tmp_path: Path) -> None:
     assert "recent_activity" in data
 
 
+def test_approved_identity_never_falls_back_to_another_project_page(tmp_path: Path) -> None:
+    from flowmory import project_id, project_memory
+
+    project = tmp_path / "restored-project"
+    project.mkdir()
+    derived_id = project_id.resolve_project_id(project).project_id
+    project_id.save_approved_project_map(tmp_path, {str(project): "restored-source-id"})
+    unrelated_page = project_memory.project_page_path(tmp_path, derived_id)
+    unrelated_page.parent.mkdir(parents=True, exist_ok=True)
+    unrelated_page.write_text("# Unapproved project\nDo not expose this other project memory.\n")
+
+    report = flowmory_context.build(tmp_path, tool="codex", project_path=str(project))
+
+    assert report.project_id == "restored-source-id"
+    assert report.data["project_id"] == "restored-source-id"
+    assert "Do not expose this other project memory" not in report.markdown
+
+
 def test_context_contains_canonical_behavior_contract(tmp_path: Path) -> None:
     (tmp_path / "GLOBAL.md").write_text(
         "<!-- contract-version: 7 -->\n# Contract\n\nDo the verified thing.\n",
