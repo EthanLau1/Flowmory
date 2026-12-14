@@ -1041,32 +1041,23 @@ def _merge_readonly_hook_json(target: Path, *, root: Path, tool_id: str, event_n
         f'[ "${{FLOWMORY_ANALYSIS_JOB:-0}}" = 1 ] || '
         f'FLOWMORY_ROOT={root_arg} '
         f'{shlex.quote(str(py_bin))} -I -m adapters.hooks.readonly_brief_hook '
-        f'--root {root_arg} --tool {tool_id} --phase {event_name}'
+        f'--root {root_arg} --tool {tool_id} --phase '
     )
-    entry = {
-        "matcher": "",
-        "hooks": [{"type": "command", "command": cmd, "timeout": 1}],
-    }
-    hooks_obj = dict(existing.get("hooks") or {}) if isinstance(existing.get("hooks"), dict) else {}
-    current_list = hooks_obj.get(event_name, [])
-    if not isinstance(current_list, list):
-        raise ValueError(f"Existing {event_name} hooks must be an array")
-    def _is_flowmory_hook(h: Any) -> bool:
-        return isinstance(h, dict) and (
-            "readonly_brief_hook" in str(h.get("command", ""))
-            or "claude_code_" in str(h.get("command", ""))
-        )
 
-    cleaned = []
-    for item in current_list:
-        if isinstance(item, dict) and isinstance(item.get("hooks"), list):
-            kept_hooks = [h for h in item["hooks"] if not _is_flowmory_hook(h)]
-            if kept_hooks:
-                cleaned.append({**item, "hooks": kept_hooks})
-        else:
-            cleaned.append(item)
-    cleaned.append(entry)
-    hooks_obj[event_name] = cleaned
+    def entry(phase: str) -> dict:
+        return {"matcher": "", "hooks": [{"type": "command", "command": cmd + phase, "timeout": 1}]}
+
+    hooks_obj = dict(existing.get("hooks", {}))
+    # Never remove a hand-written hook merely because it mentions Flowmory.
+    phases = ("SessionStart", "UserPromptSubmit") if tool_id == "claude-code" else (event_name,)
+    for phase in phases:
+        if phase not in hooks_obj:
+            continue
+        if not isinstance(hooks_obj[phase], list):
+            raise ValueError(f"Existing {phase} hooks must be an array")
+        ours = entry(phase)
+        hooks_obj[phase] = [group for group in hooks_obj[phase] if group != ours]
+    hooks_obj.setdefault(event_name, []).append(entry(event_name))
     merged = {**existing, "hooks": hooks_obj}
     return json.dumps(merged, ensure_ascii=False, indent=2) + "\n"
 
@@ -1074,6 +1065,7 @@ def _merge_readonly_hook_json(target: Path, *, root: Path, tool_id: str, event_n
 @runtime_locked
 def plan_tool_binding(root: Path, tool_id: str, location_id: str = "", *,
                       project_path: Path | None = None, home: Path | None = None,
+                      per_prompt: bool = False,
                       restore_job_id: str | None = None,
                       source_project_id: str | None = None,
                       session_key: str | None = None) -> dict[str, Any]:
@@ -1089,6 +1081,8 @@ def plan_tool_binding(root: Path, tool_id: str, location_id: str = "", *,
     if definition is None or not definition.enabled or definition.tool_id not in _PROJECT_RULES:
         raise ValueError(f"Unsupported or disabled tool for binding: {tool_id}")
     canonical = definition.tool_id
+    if type(per_prompt) is not bool or (per_prompt and canonical != "claude-code"):
+        raise ValueError("Only Claude Code offers a choice of prompt or startup delivery")
     demo_cfg = _demo_config(root)
     effective_home = (home or Path(demo_cfg.get("home") or Path.home())).expanduser().resolve()
 
@@ -1115,6 +1109,8 @@ def plan_tool_binding(root: Path, tool_id: str, location_id: str = "", *,
         hook_tool, event_name = "codex", "UserPromptSubmit"
     elif canonical in _HOOK_CLI_TOOLS:
         rel_hook, event_name = _HOOK_CLI_TOOLS[canonical]
+        if per_prompt:
+            event_name = "UserPromptSubmit"
         host_root = effective_home
         target = host_root / rel_hook
         hook_tool = canonical
@@ -1191,7 +1187,8 @@ def plan_tool_binding(root: Path, tool_id: str, location_id: str = "", *,
         "tool_id": canonical,
         "project_id": target_pid,
         "project_path": target_project_str,
-        "action_b": {"files_to_write": files_to_write, "backups_to_create": backups_to_create},
+        "action_b": {"files_to_write": files_to_write, "backups_to_create": backups_to_create,
+                     "event": event_name if hook_tool else None},
         "requires_host_trust": requires_trust,
         "host_trust_hint": _TRUST_GATED_TOOLS.get(canonical, ""),
         "status": "installation_planned",

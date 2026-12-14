@@ -767,7 +767,9 @@ def inspect_sources(
             if claim.get("kind") == "workflow":
                 if claim.get("workflow_trigger"):
                     lines.append(f"  - trigger: {claim['workflow_trigger']}")
-                for field, label in (("workflow_steps", "step"), ("workflow_verification", "verify"), ("workflow_exceptions", "exception")):
+                for field, label in (("workflow_phases", "phase"), ("workflow_roles", "role"),
+                                     ("workflow_preconditions", "precondition"), ("workflow_steps", "step"),
+                                     ("workflow_verification", "verify"), ("workflow_exceptions", "exception")):
                     for value in claim.get(field, []):
                         lines.append(f"  - {label}: {value}")
         lines.append("")

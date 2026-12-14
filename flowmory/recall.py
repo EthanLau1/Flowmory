@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING, Any, Iterable
 
 from flowmory import cbmem
 from flowmory.evidence import (
+    WORKFLOW_FIELDS,
     EvidenceCoverage,
     EvidenceItem,
     arbitrate_state,
@@ -522,7 +523,7 @@ def published_recall_packet(snapshot: ScopedPublication | None, question: str, *
         fact_id = event_ids[0] if claim.get('kind') == 'project-memory' and len(event_ids) == 1 else claim['claim_id']
         item = redact_value({key: claim[key] for key in (
             'statement', 'valid_from', 'valid_to', 'goals', 'decisions', 'changes',
-            'verification', 'risks', 'open_questions', 'task_id', 'confidence',
+            'verification', 'risks', 'open_questions', 'task_id', 'confidence', *WORKFLOW_FIELDS,
         ) if key in claim})
         item.update(redact_value({'fact_id': fact_id, 'fact_type': claim.get('event_type') or claim.get('kind') or label,
             'project_id': project, 'state': state, 'source_event_ids': event_ids, 'source_paths': paths,

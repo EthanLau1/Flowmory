@@ -12,6 +12,9 @@ from typing import Any, Iterable
 
 
 _WHITESPACE = re.compile(r"\s+")
+# Requirements belong to the method, never to the list of observed test results.
+WORKFLOW_FIELDS = ("workflow_trigger", "workflow_phases", "workflow_roles",
+                   "workflow_preconditions", "workflow_exceptions", "workflow_verification")
 _TECHNICAL = re.compile(
     r"`[^`]+`|[^\s;]*[_/\\#][^\s;]*|[^\s;]+\.[^\s;.]+|\b[A-Z][A-Z0-9]{2,}\b"
 )
@@ -303,7 +306,7 @@ def build_evidence_item(
         classified_fields=tuple(
             (key, values) for key in (
                 "goals", "decisions", "changes", "verification", "risks", "open_questions",
-                "steps", "ordered_steps",
+                "steps", "ordered_steps", *WORKFLOW_FIELDS,
             ) if (values := _tuple_strings(payload.get(key) or (
                 payload.get("classified_fields", {}).get(key)
                 if isinstance(payload.get("classified_fields"), dict) else None

@@ -35,15 +35,18 @@ def _claim_product(claim: dict) -> tuple[str, Block]:
     text = f"[{kind}; {role}; {state}] {claim['statement']}"
     if condition := render_applicability(claim):
         text += '\nApplicability: ' + condition
-    if claim.get('workflow_steps'):
+    if claim.get('kind') == 'workflow' or claim.get('workflow_steps'):
         text += '\nTrigger: ' + str(claim.get('workflow_trigger') or 'Not recorded')
-        for index, step in enumerate(claim['workflow_steps'], 1):
+        for field in ('workflow_phases', 'workflow_roles', 'workflow_preconditions'):
+            if claim.get(field):
+                text += '\n' + field + ': ' + '; '.join(claim[field])
+        for index, step in enumerate(claim.get('workflow_steps') or (), 1):
             text += f'\n{index}. {step}'
             for ref in claim.get('workflow_skill_references', []):
                 if isinstance(ref, dict) and ref.get('step_index') == index and ref.get('name'):
                     relation = 'Required' if ref.get('required') is True else 'Related'
                     text += f" [{relation} Skill: {ref['name']}; host: {ref.get('host') or 'unspecified'}]"
-        for field in ('workflow_exceptions', 'workflow_verification', 'workflow_preconditions'):
+        for field in ('workflow_exceptions', 'workflow_verification'):
             if claim.get(field):
                 text += '\n' + field + ': ' + '; '.join(claim[field])
     if claim.get('kind') == 'workflow_record':
@@ -56,7 +59,7 @@ def _claim_product(claim: dict) -> tuple[str, Block]:
     rule = kind == 'desired' and role == 'current' and not is_decision_claim(claim)
     category = 'workflow' if claim.get('authority') != 'restored-history' and (procedure or rule) else 'memory'
     protected = (bool(claim.get('required')) or state == 'conflicted'
-                 or role == 'current' and (kind == 'desired' or bool(claim.get('workflow_steps'))))
+                 or role == 'current' and (kind == 'desired' or procedure))
     return category, Block(claim['claim_id'] + '/' + kind + '/' + state, text, protected)
 
 

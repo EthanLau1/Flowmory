@@ -726,6 +726,7 @@ def _dispatch_unlocked(
             _require_durable_restore_owner(root, body["restore_job_id"], session)
         return local_tools.plan_tool_binding(root, body["tool_id"], body.get("location_id", ""),
                                              project_path=Path(body["project_path"]), home=demo_home,
+                                             per_prompt=body.get("per_prompt", False),
                                              restore_job_id=body.get("restore_job_id"),
                                              source_project_id=body.get("source_project_id"),
                                              session_key=hashlib.sha256(auth_header.encode()).hexdigest())

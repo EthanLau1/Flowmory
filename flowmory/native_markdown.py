@@ -206,8 +206,12 @@ def _combine_native_workflows(entries):
     """Join explicit workflow sections from one file without inferring steps."""
     groups: dict[int, tuple[str, list]] = {}
     aliases = {"trigger": "trigger", "适用条件": "trigger", "steps": "steps", "步骤": "steps",
+               "触发条件": "trigger", "phase": "phases", "阶段": "phases", "工作阶段": "phases",
+               "role": "roles", "roles": "roles", "执行角色": "roles", "角色": "roles",
+               "preconditions": "preconditions", "前置条件": "preconditions",
                "exceptions": "exceptions", "例外": "exceptions",
-               "verification": "verification", "验收": "verification"}
+               "verification": "verification", "验收": "verification", "验收标准": "verification",
+               "验收证据": "verification"}
     for block, claim in entries:
         sections = block["sections"]
         for index, section in enumerate(sections[:-1]):
@@ -236,8 +240,10 @@ def _combine_native_workflows(entries):
                         skill_references.append(reference)
             values.append(statement)
         first = members[0][2]
-        if (not ordered or not {"trigger", "steps", "verification"} <= fields.keys()
-                or any(_identity(claim) != _identity(first) for _, _, claim in members)):
+        if (not ordered or not {"trigger", "verification"} <= fields.keys()
+                or any(_identity(claim) != _identity(first)
+                       or claim_delivery_role(claim) != claim_delivery_role(first)
+                       or claim.get("decision_state") for _, _, claim in members)):
             continue
         signature = {**fields, "skill_references": skill_references} if skill_references else fields
         normalized = json.dumps(signature, ensure_ascii=False, sort_keys=True)
@@ -247,7 +253,8 @@ def _combine_native_workflows(entries):
             **first, "kind": "workflow", "statement": title, "subject": title,
             "normalized": normalized,
             "end_line": members[-1][2]["end_line"],
-            "workflow_trigger": "；".join(fields["trigger"]), "workflow_steps": fields["steps"],
+            "workflow_trigger": "；".join(fields["trigger"]), "workflow_steps": fields.get("steps", []),
+            **{"workflow_" + k: fields[k] for k in ("roles", "phases", "preconditions") if k in fields},
             "workflow_exceptions": fields.get("exceptions", []), "workflow_verification": fields["verification"],
             **({"workflow_skill_references": skill_references} if skill_references else {}),
             "source_metadata": {**first["source_metadata"], "topic": "native-workflow:" + normalize_statement(title)},

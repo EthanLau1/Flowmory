@@ -189,6 +189,9 @@ export default function UnifiedOverview({ language = 'zh', snapshot, loading, er
               <strong>{process.title || process.id}</strong>
               {process.summary && <p>{process.summary}</p>}
               {process.trigger && <p>{t('适用条件：', 'Trigger: ')}{process.trigger}</p>}
+              {!!process.phases?.length && <p>{t('工作阶段：', 'Phase: ')}{process.phases.join(' · ')}</p>}
+              {!!process.roles?.length && <p>{t('执行角色：', 'Role: ')}{process.roles.join(' · ')}</p>}
+              {!!process.preconditions?.length && <p>{t('前置条件：', 'Preconditions: ')}{process.preconditions.join(' · ')}</p>}
               <small>{scopeName(process)}{process.status && !historical(process) ? ` · ${stageLabel(process.status, language)}` : ''}</small>
               {historical(process) && <p>{t('历史流程，仅供查阅，不作为当前指令。', 'Historical workflow for reference; not a current instruction.')}</p>}
               <p data-alignment-status={process.alignment_status === 'aligned' || process.alignment_status === 'unaligned' ? process.alignment_status : 'unverified'}>
@@ -204,6 +207,12 @@ export default function UnifiedOverview({ language = 'zh', snapshot, loading, er
               {!!process.skill_references?.length && <p>{t('流程关联 Skills（未指定步骤）：', 'Workflow skill references (step not specified): ')}{process.skill_references.join(' · ')}</p>}
               {!!process.exceptions?.length && <p>{t('例外：', 'Exceptions: ')}{process.exceptions.join(' · ')}</p>}
               {!!process.verification?.length && <p>{t('验收要求：', 'Verification requirements: ')}{process.verification.join(' · ')}</p>}
+              {process.reports && <p>
+                {t('来源报告（未经独立核验）', 'Source reports (not independently verified)')}
+                {' · '}{t('通过', 'Passed')} {process.reports.passed} · {t('失败', 'Failed')} {process.reports.failed}
+                {process.reports.latest && <> · {t('最近记录', 'Latest record')} {process.reports.latest}</>}
+                {process.reports.failed > 0 && <><br />{t('建议复核失败记录', 'Review failed events')} {process.reports.failures.join(' · ')}</>}
+              </p>}
               {!!process.sources?.length && <small>{t('来源：', 'Sources: ')}{process.sources.map(item => <span key={item.id}>{sourceLine(item)} {sourceButton(item)} </span>)}</small>}
             </li>)}</ul></div>}
             {!!workflow?.records?.length && <div><h4>{t('自动整理的工作记录', 'Automatically organized records')} ({workflow.records.length})</h4>

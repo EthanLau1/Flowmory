@@ -10,7 +10,6 @@ import hashlib
 import json
 import re
 from datetime import datetime, timedelta, timezone
-from pathlib import Path
 from typing import Any
 
 OWNED_DOC_MARKER = "<!-- FLOWMORY-OWNED-DOC:V1 -->"
@@ -30,6 +29,22 @@ _NEGATION_RE = re.compile(
     r"can't|cant|cannot|shouldn't|shouldnt|mustn't|mustnt|without|avoid|forbid|prohibit)\b)",
     re.IGNORECASE,
 )
+_PHASES = tuple(re.compile(pattern, re.I) for pattern in (
+    r"接手|接续|交接|切换工具|\b(?:resume|handoff|take over)\b",
+    r"编码|开发|实现|修改代码|重构|\b(?:implement|coding|develop|refactor)\b",
+    r"修复|排错|排查|调试|\b(?:bugfix|debug|fix|repair|bug)\b",
+    r"部署|上线|发版|发布|\b(?:deploy(?:ment)?|release|publish)\b",
+    r"验收|验证|复测|测试|\b(?:verify|validation|acceptance|tests?|testing)\b",
+))
+
+
+def _phases(text: str) -> set[int]:
+    """Conservative ranking hint only. Never change scope or instruction authority."""
+    return {i for part in re.split(r"[,，。！？.!?;；\n]", text)
+            if not _NEGATION_RE.search(part) and "不" not in part
+            for i, pattern in enumerate(_PHASES) if pattern.search(part)}
+
+
 _NUMBER_OR_CODE_RE = re.compile(
     r"`[^`]+`|/[^\s,;，；]+|[A-Za-z0-9_.-]+/[A-Za-z0-9_./-]+|\b\d+(?:\.\d+)*\b"
 )
@@ -166,7 +181,8 @@ def safe_deduplicate_claims(claims: list[dict[str, Any]]) -> tuple[list[dict[str
 
         stmt = polish_statement(str(claim.get("statement") or ""))
         method = {field: claim[field] for field in (
-            "kind", "workflow_trigger", "workflow_steps", "workflow_preconditions", "workflow_exceptions",
+            "kind", "workflow_trigger", "workflow_phases", "workflow_roles", "workflow_steps",
+            "workflow_preconditions", "workflow_exceptions",
             "workflow_verification", "workflow_skill_references", "trigger", "steps", "preconditions",
             "exceptions", "verification", "skill_references", "skill_ref", "context", "record_id",
             "goals", "decisions", "changes", "risks", "open_questions", "alignment_status", "alignment_detail",
@@ -542,6 +558,7 @@ def render_project_brief_card(
     conflict_claims = [c for c in current_claims if c.get("status") == "conflicted"]
 
     tier1_project_workflows: list[str] = []
+    matched_workflows: list[str] = []
     tier1_project_rules: list[str] = []
     tier2_global_rules: list[str] = [redact_text(polish_statement(central_text))[0]] if central_text.strip() else []
     tier3_decisions_conflicts: list[str] = []
@@ -549,6 +566,7 @@ def render_project_brief_card(
     required_memories: list[str] = []
     ranked_memories: list[tuple[int, str]] = []
     prompt = task_prompt[:TASK_PROMPT_MAX_CHARS].lower() if task_prompt is not None else ""
+    phases = _phases(prompt)
     words = set(re.findall(r"[a-z0-9]+", prompt)) - _TASK_STOP_WORDS
 
     def add_optional(text: str, identifier: str | None = None) -> None:
@@ -588,10 +606,14 @@ def render_project_brief_card(
             if c.get("preconditions"):
                 text += "\nPreconditions: " + str(c["preconditions"])
             rendered = redact_text(text)[0]
+            hint = " ".join(c.get("workflow_phases") or ()) or c.get("workflow_trigger") or c["statement"]
+            matched = phases and not phases.isdisjoint(_phases(hint))
             if not history:
-                tier1_project_workflows.append(rendered)
+                (matched_workflows if matched else tier1_project_workflows).append(rendered)
             elif c.get("required"):
                 required_memories.append(rendered)
+            elif matched and c.get("kind") == "workflow" and c.get("authority") == "reviewed-evidence":
+                ranked_memories.append((1, rendered))  # Retain the history label and optional budget.
             else:
                 add_optional(rendered)
         elif history:
@@ -643,6 +665,7 @@ def render_project_brief_card(
     workflow_lines: list[str] = []
     if tier1_project_rules:
         workflow_lines.extend(tier1_project_rules)
+    workflow_lines.extend(matched_workflows)
     if tier1_project_workflows:
         workflow_lines.extend(tier1_project_workflows)
     if tier2_global_rules:

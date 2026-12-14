@@ -46,7 +46,7 @@ PUBLISHED_MANIFEST_PATH = FEDERATION_DIR / "published-view-manifest.json"
 STATE_DIR = Path("state")
 NATIVE_CAPTURE_PATH = STATE_DIR / "native-capture.json"
 WITHDRAWN_LEDGER_PATH = STATE_DIR / "local-withdrawn-ledger.json"
-RENDER_VERSION = 11
+RENDER_VERSION = 12
 UNIFIED_PAGE = Path("wiki/unified/workflow-memory.md")
 CONFLICT_PAGE = Path("wiki/unified/conflicts.md")
 READ_DIR = Path("wiki/read")
@@ -2006,6 +2006,8 @@ def _render_project_short_page(
         p3_catalog_templates.append((wf_tag, f"- `{wf_tag}` {wf_title}{skill_ref} {{RANGE_{wf_tag}}}"))
         p3_body.extend([
             f"### {wf_tag} {wf_title}",
+            *(f"- {field}: {redact_text('；'.join(wf[field]))[0]}"
+              for field in ("workflow_phases", "workflow_roles", "workflow_preconditions") if wf.get(field)),
             f"- **适用条件 (Preconditions)**: {redact_text(str(wf.get('workflow_trigger') or wf.get('preconditions') or '来源未记录') + ('; ' + render_applicability(wf) if render_applicability(wf) else ''))[0]}",
             f"- **有序步骤 (Steps)**: {' -> '.join(step_strs) if step_strs else '无明确步骤链'}{skill_ref}",
             f"- **排障/例外 (Exceptions)**: {redact_text(str(wf.get('workflow_exceptions') or wf.get('exceptions') or '来源未记录'))[0]}",

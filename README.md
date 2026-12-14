@@ -284,6 +284,39 @@ Encrypted snapshots use AES-256-GCM. Markdown and JSON exports are plaintext. Ne
 derives its encryption key locally using the wallet signature and an
 independent recovery code. The Rust program is designed to store the ciphertext in Solana accounts.
 
+### Reuse a workflow at the right stage
+
+Add a section like this to an authorized Markdown source. Keep the trigger
+and verification together so the next person knows when to use the workflow
+and what evidence to collect.
+
+```markdown
+## Workflow: Check a published page
+
+### Trigger
+After deploying a web page.
+
+### Phase
+Deployment
+
+### Steps
+1. Open the published URL.
+2. Follow the primary link.
+
+### Verification
+Record the URL and confirm that the link opens the intended page.
+```
+
+Flowmory uses local English and Chinese keyword matching to prioritize
+workflows for the current task. Project scope and required rules still apply.
+For Claude Code, preview and apply the optional per-prompt hook to refresh
+context as the task changes.
+
+A context read alone does not count as a successful run. To report an
+outcome, link a project event to the workflow with `workflow_claim_id`,
+describe the evidence in `verification`, and set `verification_status` to
+`passed` or `failed`. These are reported results, not independent checks.
+
 ### Local API
 
 | Task | Endpoint |

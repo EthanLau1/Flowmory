@@ -305,7 +305,7 @@ export default function App() {
     tool_id: string;
     project_id: string;
     project_path: string;
-    action_b?: { files_to_write?: string[]; backups_to_create?: string[] };
+    action_b?: { files_to_write?: string[]; backups_to_create?: string[]; event?: string };
     requires_host_trust?: boolean;
     host_trust_hint?: string;
     status?: string;
@@ -1371,7 +1371,7 @@ export default function App() {
     }
   }
 
-  async function previewDualBinding() {
+  async function previewDualBinding(perPrompt = false) {
     if (!session || !backendReady || !selectedTool || !projectPath.trim() || operationLock.current || renderedVersion !== bindingVersion.current) return;
     const version = invalidateBinding();
     operationLock.current = true;
@@ -1385,9 +1385,13 @@ export default function App() {
         body: JSON.stringify({
           tool_id: selectedTool,
           project_path: projectPath.trim(),
+          ...(perPrompt ? { per_prompt: true } : {}),
           location_id: connectionMode === 'manual' ? registration?.location_id || '' : '',
         }),
       });
+      if (perPrompt && plan.action_b?.event !== 'UserPromptSubmit') {
+        throw new Error(display({ zh: '当前服务未生成按任务读取的计划。', en: 'The service did not prepare per-prompt reading.' }));
+      }
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
       setBindingPlan(plan);
@@ -1550,6 +1554,11 @@ export default function App() {
         >
           {display({ zh: '预览工具连接', en: 'Preview tool connection' })}
         </button>
+        {selectedTool === 'claude-code' && <button type="button" className="button-secondary"
+          disabled={!session || !backendReady || managementBusy || !projectPath.trim()}
+          onClick={() => void previewDualBinding(true)}>
+          {display({ zh: '预览按任务读取', en: 'Preview per-prompt reading' })}
+        </button>}
       </div>
       {workspaceAuthorized === projectPath && workspaceAuthorized && (
         <p role="status">{display({ zh: '该工作区的采集已授权。', en: 'Collection authorized for this workspace.' })}</p>
@@ -1585,6 +1594,14 @@ export default function App() {
         <div className="demo-evidence" id="binding-plan-preview">
           <strong>{display({ zh: `待确认计划（${bindingPlan.tool_id}）`, en: `Pending plan (${bindingPlan.tool_id})` })}</strong>
           <p className="path-text">{t('Project folder')} · {bindingPlan.project_path}</p>
+          {bindingPlan.action_b?.event === 'SessionStart' && <p>{display({
+            zh: '会话启动时读取项目简报，不按每次提示重新排序。',
+            en: 'Reads the project brief at session start without reordering it for each prompt.',
+          })}</p>}
+          {bindingPlan.action_b?.event === 'UserPromptSubmit' && <p>{display({
+            zh: '每次提交提示时在本机匹配工作阶段。此入口不保存提示内容，只向已授权的工作区提供简报。',
+            en: 'This hook matches each prompt locally without saving it. Only authorized workspaces receive a brief.',
+          })}</p>}
           <p className="small-copy">
             {display({
               zh: `动作 B（宿主只读入口）：增量写入 ${(bindingPlan.action_b?.files_to_write || []).join(', ')}${bindingPlan.action_b?.backups_to_create?.length ? `（自动创建 .before 备份：${bindingPlan.action_b.backups_to_create.join(', ')}）` : ''}`,

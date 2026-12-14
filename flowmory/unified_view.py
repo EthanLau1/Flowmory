@@ -49,6 +49,28 @@ def _item(claim: dict) -> dict:
     }
 
 
+def _workflow_reports(claims: list[dict]) -> dict:
+    """Summarize live, version-bound reports without certifying or changing rules."""
+    from flowmory.project_memory import timestamp_key
+
+    grouped = {}
+    for record in claims:
+        if record.get("kind") != "workflow_record" or record.get("authority") == "restored-history":
+            continue
+        for row in record.get("source_records", []):
+            target = row.get("workflow_claim_id")
+            if target and row.get("verification_status") in ("passed", "failed"):
+                grouped.setdefault((record["project_id"], target), {})[row["event_id"]] = row
+    summaries = {}
+    for key, events in grouped.items():
+        failures = sorted(_safe_identifier(eid) for eid, row in events.items()
+                          if row["verification_status"] == "failed")
+        latest = max(timestamp_key(row["timestamp"]) for row in events.values())
+        summaries[key] = dict(passed=len(events) - len(failures), failed=len(failures),
+                              latest=latest.isoformat() if latest.year > 1 else None, failures=failures)
+    return summaries
+
+
 def unified_status(root: Path, *, offset: int = 0, authenticated: bool = True) -> dict[str, Any]:
     owner_id = ensure_user_scope(root)
     if offset < 0:
@@ -116,6 +138,7 @@ def unified_status(root: Path, *, offset: int = 0, authenticated: bool = True) -
             item.update(text="", source="", section=[], provenance=[])
         return item
 
+    reports = _workflow_reports(claims) if authenticated else {}
     workflows = [
         {
             "id": _safe_identifier(c["claim_id"]), "kind": "workflow",
@@ -123,11 +146,15 @@ def unified_status(root: Path, *, offset: int = 0, authenticated: bool = True) -
             "summary": "" if not authenticated else redact_text(str(c.get("context") or ""))[0],
             "steps": [] if not authenticated else [redact_text(str(s))[0] for s in c.get("workflow_steps", [])],
             "trigger": "" if not authenticated else redact_text(str(c.get("workflow_trigger") or ""))[0],
+            **{key: _redact_value(c.get("workflow_" + key) or []) if authenticated else []
+               for key in ("phases", "roles", "preconditions")},
             "exceptions": [] if not authenticated else [redact_text(str(s))[0] for s in c.get("workflow_exceptions", [])],
             "verification": [] if not authenticated else [redact_text(str(s))[0] for s in c.get("workflow_verification", [])],
             "scope": _redact_value(c.get("scope") or "unknown"), "sources": [_item_view(c)], "status": "active",
             "skill_references": [] if not authenticated else ([redact_text(str(s))[0] for s in c.get("skill_references", [])] if c.get("skill_references") else []),
             "alignment_status": c.get("alignment_status", "unverified"),
+            "reports": reports.get((c["scope"][0], c["claim_id"]))
+                       if isinstance(c.get("scope"), list) and len(c["scope"]) == 1 else None,
             "workflow_skill_references": [] if not authenticated else _redact_value(c.get("workflow_skill_references") or []),
             "delivery_role": claim_delivery_role(c),
             "evidence_kind": claim_evidence_kind(c),

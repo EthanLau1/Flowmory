@@ -156,14 +156,18 @@ def build_workflow_candidates(
         steps = next(iter(orders)) if len(orders) == 1 else ()
         verification = _strings(group, "verification")
         exceptions = _strings(group, "risks") + _strings(group, "open_questions")
+        triggers = _strings(group, "workflow_trigger")
+        if triggers and (len(triggers) != 1 or any(e.get("workflow_trigger") != triggers[0] for e in group)):
+            continue  # Conflicting conditions cannot seed a single reusable method.
+        topic = f"{seed_kind}:{task}"
+        if triggers:
+            topic += ":trigger:" + hashlib.sha256(triggers[0].encode()).hexdigest()
         candidates.append(
             WorkflowCandidate(
-                candidate_id=_candidate_id(
-                    "workflow", f"{seed_kind}:{task}", f"tool:{tool}:cross-project"
-                ),
-                trigger=f"{tool} records this workflow observation"
-                if seed_kind == "task"
-                else f"{tool} records a `{task}` workflow theme for semantic review",
+                candidate_id=_candidate_id("workflow", topic, f"tool:{tool}:cross-project"),
+                trigger=triggers[0] if triggers else (
+                    f"{tool} records this workflow observation" if seed_kind == "task"
+                    else f"{tool} records a `{task}` workflow theme for semantic review"),
                 context=f"Observed across {len(projects)} project(s): {', '.join(projects) or 'unknown scope'}.",
                 steps=steps,
                 verification=verification,
@@ -172,7 +176,7 @@ def build_workflow_candidates(
                 exceptions=exceptions,
                 evidence_ids=evidence_ids,
                 created_at=_now(),
-                semantic_topic=f"{seed_kind}:{task}",
+                semantic_topic=topic,
                 identity_scope=f"tool:{tool}:cross-project",
             )
         )
@@ -224,6 +228,13 @@ def build_workflow_records(events: Iterable[dict[str, Any]]) -> list[dict[str, A
         }
         for field in ("decisions", "changes", "verification", "risks", "open_questions"):
             record[field] = list(_strings(ordered, field))
+        # Keep reported outcomes beside the exact event, never infer success from prose.
+        for event, source in zip(ordered, record["source_records"]):
+            target = event.get("workflow_claim_id")
+            if (isinstance(target, str) and re.fullmatch(r"claim-[0-9a-f]{20}", target)
+                    and event.get("verification_status") in ("passed", "failed")
+                    and _strings([event], "verification")):
+                source.update(workflow_claim_id=target, verification_status=event["verification_status"])
         skill_refs = []
         for e in ordered:
             sr = e.get("skill_ref") or e.get("skill") or e.get("skill_references")

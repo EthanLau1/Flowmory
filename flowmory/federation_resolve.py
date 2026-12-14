@@ -391,6 +391,9 @@ def _identity(claim: dict[str, Any]) -> str:
         identity += "\nsubject:" + json.dumps(dimensions, ensure_ascii=False)
     if worktree := metadata.get("worktree_path"):
         identity += "\nworktree:" + worktree
+    for key in ("workflow_phases", "workflow_roles"):
+        if claim.get(key):
+            identity += "\n" + key + ":" + json.dumps(claim[key], ensure_ascii=False)
     return identity
 
 
@@ -755,7 +758,8 @@ def _normalized_claim(claim: dict[str, Any]) -> str:
         claim.get("workflow_verification") or claim.get("verification") or [],
     ]
     conditions = {key: claim[key] for key in (
-        "workflow_preconditions", "preconditions", "workflow_skill_references", "skill_references",
+        "workflow_phases", "workflow_roles", "workflow_preconditions", "preconditions",
+        "workflow_skill_references", "skill_references",
     ) if claim.get(key)}
     if reuse := codex_reuse_condition(claim):
         conditions["reuse_rule"] = reuse

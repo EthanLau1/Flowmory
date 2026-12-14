@@ -23,6 +23,8 @@ export interface InternalWorkflow extends EvidenceMetadata {
   id: string; title?: string; summary?: string; steps?: string[];
   scope?: string | string[]; status?: string; sources?: PublishedItem[];
   trigger?: string; exceptions?: string[]; verification?: string[];
+  phases?: string[]; roles?: string[]; preconditions?: string[];
+  reports?: { passed: number; failed: number; latest: string | null; failures: string[] } | null;
   alignment_status?: 'aligned' | 'unaligned' | 'unverified';
   skill_references?: string[];
   workflow_skill_references?: WorkflowSkillReference[];
