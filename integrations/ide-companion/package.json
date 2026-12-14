@@ -1,0 +1,68 @@
+{
+  "name": "flowmory-companion",
+  "displayName": "Flowmory Companion",
+  "description": "Bounded Flowmory context and lifecycle bridge for VS Code-compatible hosts.",
+  "version": "0.2.0",
+  "publisher": "ethan-lau",
+  "license": "MIT",
+  "engines": {
+    "vscode": ">=1.85.0"
+  },
+  "main": "extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "contributes": {
+    "commands": [
+      {
+        "command": "flowmory.startSession",
+        "title": "Flowmory: Start Session"
+      },
+      {
+        "command": "flowmory.deliverContext",
+        "title": "Flowmory: Refresh Native Context"
+      },
+      {
+        "command": "flowmory.stopSession",
+        "title": "Flowmory: Stop Session"
+      }
+    ],
+    "configuration": {
+      "title": "Flowmory Companion",
+      "properties": {
+        "flowmory.binary": {
+          "type": "string",
+          "default": "",
+          "description": "Optional absolute path to the installed flowmory executable."
+        },
+        "flowmory.root": {
+          "type": "string",
+          "default": "",
+          "description": "Optional absolute Flowmory data root."
+        },
+        "flowmory.toolId": {
+          "type": "string",
+          "default": "vscode",
+          "enum": [
+            "vscode",
+            "cursor",
+            "trae",
+            "kiro"
+          ],
+          "description": "Canonical registry tool id for this host."
+        },
+        "flowmory.integration": {
+          "type": "string",
+          "default": "vscode-extension",
+          "enum": [
+            "vscode-extension",
+            "cursor-extension",
+            "trae-extension",
+            "kiro-extension"
+          ],
+          "description": "Proof binding selected for the host installation."
+        }
+      }
+    }
+  }
+}

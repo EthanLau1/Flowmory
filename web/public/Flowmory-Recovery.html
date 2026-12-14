@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-/oMx0Mik3kT73ezWgU+yRAEvAjCGOd8JhlP3bj7bWss='; style-src 'unsafe-inline'; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
+  <title>Flowmory · Offline recovery</title>
+  <style>
+    :root { color-scheme: light; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; color: #192d38; background: #f2f6f6; }
+    * { box-sizing: border-box; } body { margin: 0; padding: 36px 18px; } main { max-width: 680px; margin: auto; padding: 32px; background: white; border: 1px solid #dce5e7; border-radius: 20px; }
+    header { display: flex; align-items: center; justify-content: space-between; gap: 16px; } .brand { font-size: 19px; font-weight: 700; color: #12756e; letter-spacing: -.4px; } h1 { font-size: clamp(27px, 5vw, 36px); line-height: 1.2; margin-bottom: 14px; } p { line-height: 1.6; } .muted { color: #546a76; } .notice { padding: 14px 17px; border-radius: 10px; background: #edf6f4; }
+    label { display: block; font-weight: 600; margin: 24px 0 10px; } input { width: 100%; min-width: 0; padding: 13px; font: inherit; border: 1px solid #b5c7cb; border-radius: 8px; background: #fff; } input[type=password] { font-family: monospace; } small { display: block; margin-top: 8px; line-height: 1.5; color: #546a76; }
+    button, a.button { font: inherit; font-weight: 600; padding: 13px 20px; border: 0; border-radius: 8px; cursor: pointer; background: #11796f; color: white; text-decoration: none; display: inline-block; } #language { background: #eef3f4; color: #28444f; padding: 9px 12px; } #recover { margin-top: 25px; width: 100%; } button:disabled { opacity: .6; cursor: wait; } :focus-visible { outline: 3px solid #5ca99f; outline-offset: 3px; } #status { min-height: 24px; overflow-wrap: anywhere; } #status.error { color: #a4342d; } #download[hidden] { display: none; } footer { border-top: 1px solid #e1e9eb; margin-top: 28px; padding-top: 12px; font-size: 13px; } @media(max-width: 480px) { body { padding: 15px 10px; } main { padding: 22px 18px; } }
+  </style>
+</head>
+<body>
+<main>
+  <header><span class="brand">Flowmory</span><button id="language" type="button" aria-label="Switch language / 切换语言">中文</button></header>
+  <h1 data-text="title">Recover your files offline</h1>
+  <p class="muted" data-text="intro">Open this saved page in your browser, choose your encrypted backup, and enter its recovery code. No account, wallet, app installation, or internet connection is needed.</p>
+  <p class="notice" data-text="privacy">Everything runs inside this page. Your backup and recovery code are never sent anywhere. Keep this HTML file, your encrypted backup, and your recovery code; store the code separately.</p>
+  <label for="file" data-text="fileLabel">1. Choose your encrypted backup</label>
+  <input id="file" type="file" accept=".json,.flowmory3,application/json,application/octet-stream" aria-describedby="fileHelp">
+  <small id="fileHelp" data-text="fileHelp">Flowmory-snapshot.json or a Format 3 .flowmory3 file. Maximum: 24 MiB JSON / 16 MiB encrypted package; 128 MiB expanded archive; 20,000 file/directory entries (including the manifest).</small>
+  <label for="code" data-text="codeLabel">2. Enter your recovery code</label>
+  <input id="code" type="password" autocomplete="off" spellcheck="false" autocapitalize="off" aria-describedby="codeHelp" placeholder="LWM1-…">
+  <small id="codeHelp" data-text="codeHelp">Use the recovery code saved when this vault was created. It starts with LWM1-. A wallet signature cannot replace it.</small>
+  <button id="recover" type="button" data-text="recover">Decrypt and verify files</button>
+  <p id="status" role="status" aria-live="polite"></p>
+  <a id="download" class="button" hidden data-text="download">Download recovered files (.tar.gz)</a>
+  <p class="muted" data-text="after">After verification, download the archive and open it with your computer’s archive utility (double-click on macOS). It contains ordinary files. This does not activate a Flowmory workspace. Your original encrypted backup stays unchanged.</p>
+  <footer class="muted" data-text="footer">The recovered archive is unencrypted. Save it in a private location. Close this page when finished. Use a current browser with WebCrypto and gzip DecompressionStream support.</footer>
+</main>
+<script>
+(() => {
+  'use strict';
+  const MAX_PACKAGE = 16 * 1024 * 1024, MAX_INPUT = 24 * 1024 * 1024, MAX_EXPANDED = 128 * 1024 * 1024;
+  const encoder = new TextEncoder(), decoder = new TextDecoder('utf-8', { fatal: true });
+  const fail = code => { throw new Error(code); };
+  const text = bytes => decoder.decode(bytes);
+  const object = value => value && typeof value === 'object' && !Array.isArray(value);
+  const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
+  const sha256 = async bytes => hex(new Uint8Array(await crypto.subtle.digest('SHA-256', bytes)));
+  function fromHex(value, length) {
+    if (typeof value !== 'string' || value.length !== length * 2 || !/^[0-9a-f]+$/i.test(value)) fail('PACKAGE');
+    return Uint8Array.from(value.match(/../g), pair => parseInt(pair, 16));
+  }
+  async function decodeRecoveryCode(code) {
+    const parts = code.trim().toUpperCase().replace(/ /g, '').split('-');
+    const checksum = parts.pop(), prefix = parts.shift(), body = parts.join('');
+    if (prefix !== 'LWM1' || !/^[A-Z2-7]{52}$/.test(body) || !/^[0-9A-F]{8}$/.test(checksum || '')) fail('CODE');
+    let accumulator = 0, bits = 0;
+    const result = [];
+    for (const character of body) {
+      accumulator = (accumulator << 5) | 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567'.indexOf(character);
+      bits += 5;
+      if (bits >= 8) { bits -= 8; result.push((accumulator >>> bits) & 255); }
+    }
+    if ((accumulator & ((1 << bits) - 1)) !== 0 || result.length !== 32) fail('CODE');
+    const key = new Uint8Array(result), prefixBytes = encoder.encode('flowmory-rc-v1:');
+    const checked = new Uint8Array(prefixBytes.length + key.length); checked.set(prefixBytes); checked.set(key, prefixBytes.length);
+    if ((await sha256(checked)).slice(0, 8).toUpperCase() !== checksum) fail('CODE');
+    return key;
+  }
+  async function readPackage(input) {
+    if (!(input instanceof Uint8Array) || input.length > MAX_INPUT) fail('LIMIT');
+    let bytes = input, exported;
+    if (input.length < 4 || text(input.subarray(0, 4)) !== 'LWM3') {
+      try { exported = JSON.parse(text(input)); } catch { fail('PACKAGE'); }
+      if (!object(exported) || exported.format !== 'flowmory-format3-v1' || typeof exported.backup_id !== 'string' || !exported.backup_id ||
+          (exported.product !== undefined && exported.product !== 'flowmory') ||
+          !Number.isSafeInteger(exported.byte_size) || exported.byte_size <= 0 || exported.byte_size > MAX_PACKAGE ||
+          !/^[0-9a-f]{64}$/i.test(exported.sha256 || '') || typeof exported.encrypted_payload_b64 !== 'string') fail('PACKAGE');
+      const encoded = exported.encrypted_payload_b64;
+      if (encoded.length > Math.ceil(MAX_PACKAGE / 3) * 4 || !/^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(encoded)) fail('PACKAGE');
+      try { bytes = Uint8Array.from(atob(encoded), character => character.charCodeAt(0)); } catch { fail('PACKAGE'); }
+      if (bytes.length !== exported.byte_size || await sha256(bytes) !== exported.sha256.toLowerCase()) fail('INTEGRITY');
+    }
+    if (bytes.length > MAX_PACKAGE) fail('LIMIT');
+    if (bytes.length < 28 || text(bytes.subarray(0, 4)) !== 'LWM3') fail('PACKAGE');
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    // A bounded package cannot have a header length with a nonzero high word.
+    const headerLength = view.getUint32(8, false);
+    if (view.getUint32(4, false) !== 0 || !headerLength || headerLength > 65536 || headerLength + 28 > bytes.length) fail('PACKAGE');
+    const headerBytes = bytes.subarray(12, 12 + headerLength);
+    let header;
+    try { header = JSON.parse(text(headerBytes)); } catch { fail('PACKAGE'); }
+    if (!object(header) || header.format_version !== 3 || header.crypto_suite !== 'flowmory-aes256-gcm-hkdf-sha256-v1' ||
+        (header.product !== undefined && header.product !== 'flowmory') ||
+        header.key_version !== 1 || typeof header.snapshot_id !== 'string' || !header.snapshot_id ||
+        !Number.isSafeInteger(header.payload_bytes) || header.payload_bytes < 1 || header.payload_bytes !== bytes.length - 12 - headerLength - 16 ||
+        (exported && exported.backup_id !== header.snapshot_id)) fail('PACKAGE');
+    return { header, headerBytes, ciphertext: bytes.subarray(12 + headerLength) };
+  }
+  async function decompressBounded(archive, limit = MAX_EXPANDED) {
+    const reader = new Blob([archive]).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
+    const chunks = []; let size = 0;
+    try {
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        size += value.length;
+        if (size > limit) { await reader.cancel(); fail('LIMIT'); }
+        chunks.push(value);
+      }
+    } catch (error) { if (error.message === 'LIMIT') throw error; fail('ARCHIVE'); }
+    finally { reader.releaseLock(); }
+    const result = new Uint8Array(size); let offset = 0;
+    for (const chunk of chunks) { result.set(chunk, offset); offset += chunk.length; }
+    return result;
+  }
+  function safePath(path) {
+    if (typeof path !== 'string' || path.length > 4096 || /[\\:\x00-\x1f\x7f]/.test(path) ||
+        path.split('/').some(part => !part || part === '.' || part === '..')) fail('PATH');
+    if (path !== 'snapshot_manifest.json' && !/^(wiki|projects|state|raw)(\/|$)/.test(path)) fail('PATH');
+    return path;
+  }
+  function tarString(bytes) {
+    const end = bytes.indexOf(0);
+    if (end >= 0 && bytes.subarray(end).some(byte => byte !== 0)) fail('ARCHIVE');
+    return text(end < 0 ? bytes : bytes.subarray(0, end));
+  }
+  function octal(bytes) {
+    const value = text(bytes).replace(/\0.*$/, '').trim();
+    if (!/^[0-7]+$/.test(value)) fail('ARCHIVE');
+    const number = parseInt(value, 8);
+    if (!Number.isSafeInteger(number)) fail('ARCHIVE');
+    return number;
+  }
+  function paxPath(bytes) {
+    let offset = 0, path;
+    const keys = new Set();
+    while (offset < bytes.length) {
+      const space = bytes.indexOf(32, offset);
+      if (space < 0 || space - offset > 10) fail('ARCHIVE');
+      const digits = text(bytes.subarray(offset, space));
+      if (!/^[1-9][0-9]*$/.test(digits)) fail('ARCHIVE');
+      const end = offset + Number(digits);
+      if (end > bytes.length || end <= space + 2 || bytes[end - 1] !== 10) fail('ARCHIVE');
+      const record = text(bytes.subarray(space + 1, end - 1)), equals = record.indexOf('=');
+      const key = record.slice(0, equals), value = record.slice(equals + 1);
+      // Python's generated PAX headers use path (Unicode/long names), optionally mtime.
+      // Reject other extensions so archive utilities cannot interpret hidden link/sparse metadata.
+      if (equals < 1 || keys.has(key) || !['path', 'mtime'].includes(key)) fail('ARCHIVE');
+      keys.add(key);
+      if (key === 'path') path = safePath(value);
+      else if (!/^[0-9]+(?:\.[0-9]+)?$/.test(value)) fail('ARCHIVE');
+      offset = end;
+    }
+    return path;
+  }
+  async function validateTar(tar) {
+    if (!tar.length || tar.length > MAX_EXPANDED || tar.length % 512 !== 0) fail('ARCHIVE');
+    const files = new Map(), paths = new Map(), ancestors = new Set();
+    let offset = 0, pendingPax = false, overridePath, ended = false, totalBytes = 0;
+    while (offset + 512 <= tar.length) {
+      const header = tar.subarray(offset, offset + 512); offset += 512;
+      if (header.every(byte => byte === 0)) {
+        if (pendingPax || offset + 512 > tar.length || tar.subarray(offset).some(byte => byte !== 0)) fail('ARCHIVE');
+        ended = true; break;
+      }
+      let checksum = 0;
+      for (let index = 0; index < 512; index++) checksum += index >= 148 && index < 156 ? 32 : header[index];
+      if (octal(header.subarray(148, 156)) !== checksum || tarString(header.subarray(257, 263)) !== 'ustar') fail('ARCHIVE');
+      const size = octal(header.subarray(124, 136)), padded = Math.ceil(size / 512) * 512;
+      if (size > MAX_EXPANDED || offset + padded > tar.length) fail('ARCHIVE');
+      const content = tar.subarray(offset, offset + size); offset += padded;
+      const type = header[156];
+      if (type === 120) {
+        if (pendingPax || size > 65536) fail('ARCHIVE');
+        overridePath = paxPath(content); pendingPax = true; continue;
+      }
+      if (type !== 0 && type !== 48 && type !== 53) fail('ARCHIVE');
+      if (tarString(header.subarray(157, 257)) || (octal(header.subarray(100, 108)) & 0o7000)) fail('ARCHIVE');
+      const prefix = tarString(header.subarray(345, 500)), name = tarString(header.subarray(0, 100));
+      let path = overridePath === undefined ? (prefix ? prefix + '/' : '') + name : overridePath;
+      overridePath = undefined; pendingPax = false;
+      if (type === 53 && path.endsWith('/')) path = path.slice(0, -1);
+      safePath(path);
+      // Avoid aliases/overwrites when extracting on ordinary case-insensitive macOS disks.
+      const normalized = path.normalize('NFC').toLowerCase();
+      if (paths.has(normalized)) fail('PATH');
+      const parts = normalized.split('/');
+      let prefixPath = '';
+      for (let index = 0; index < parts.length - 1; index++) {
+        prefixPath = prefixPath ? prefixPath + '/' + parts[index] : parts[index];
+        if (paths.get(prefixPath) === 'file') fail('PATH');
+        ancestors.add(prefixPath);
+      }
+      if (type !== 53 && ancestors.has(normalized)) fail('PATH');
+      paths.set(normalized, type === 53 ? 'directory' : 'file');
+      if (paths.size > 20000) fail('LIMIT');
+      if (type === 53) { if (size) fail('ARCHIVE'); continue; }
+      files.set(path, content);
+      if (path !== 'snapshot_manifest.json') totalBytes += size;
+    }
+    if (!ended || !files.has('snapshot_manifest.json')) fail('MANIFEST');
+    let manifest;
+    try { manifest = JSON.parse(text(files.get('snapshot_manifest.json'))); } catch { fail('MANIFEST'); }
+    if (!object(manifest) || manifest.manifest_version !== 2 || !object(manifest.file_hashes) ||
+        (manifest.product !== undefined && manifest.product !== 'flowmory')) fail('MANIFEST');
+    const entries = Object.entries(manifest.file_hashes);
+    if (entries.length !== files.size - 1 || manifest.total_files !== entries.length || manifest.total_bytes !== totalBytes) fail('MANIFEST');
+    for (const [path, expected] of entries) {
+      safePath(path);
+      if (path === 'snapshot_manifest.json' || !files.has(path) || typeof expected !== 'string' || !/^[0-9a-f]{64}$/.test(expected) || await sha256(files.get(path)) !== expected) fail('MANIFEST');
+    }
+    return { fileCount: entries.length, totalBytes };
+  }
+  async function recover(input, code) {
+    if (!globalThis.crypto?.subtle || typeof DecompressionStream === 'undefined') fail('BROWSER');
+    const { header, headerBytes, ciphertext } = await readPackage(input);
+    const root = await decodeRecoveryCode(code);
+    let archive;
+    try {
+      const source = await crypto.subtle.importKey('raw', root, 'HKDF', false, ['deriveKey']);
+      // Immutable wire constants; keep these bytes compatible with backup.py.
+      const wrap = await crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: fromHex(header.wrap_salt, 16), info: fromHex('6c776d2d6261636b75702d646174612d6b65792d777261702d7631', 27) }, source, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
+      const dataKeyBytes = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromHex(header.wrap_iv, 12), additionalData: fromHex('6c776d2d646174612d6b65792d777261702d616164', 21) }, wrap, fromHex(header.wrapped_data_key, 48)));
+      const dataKey = await crypto.subtle.importKey('raw', dataKeyBytes, 'AES-GCM', false, ['decrypt']); dataKeyBytes.fill(0);
+      archive = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: fromHex(header.data_iv, 12), additionalData: headerBytes }, dataKey, ciphertext));
+    } catch { fail('DECRYPT'); } finally { root.fill(0); }
+    const verified = await validateTar(await decompressBounded(archive));
+    return { archive, ...verified, backupId: header.snapshot_id };
+  }
+  globalThis.FlowmoryRecovery = Object.freeze({ recover, validateTar, decompressBounded });
+  if (typeof document === 'undefined') return;
+  const copy = {
+    en: {
+      title: 'Recover your files offline', intro: 'Open this saved page in your browser, choose your encrypted backup, and enter its recovery code. No account, wallet, app installation, or internet connection is needed.',
+      privacy: 'Everything runs inside this page. Your backup and recovery code are never sent anywhere. Keep this HTML file, your encrypted backup, and your recovery code; store the code separately.',
+      fileLabel: '1. Choose your encrypted backup', fileHelp: 'Flowmory-snapshot.json or a Format 3 .flowmory3 file. Maximum: 24 MiB JSON / 16 MiB encrypted package; 128 MiB expanded archive; 20,000 file/directory entries (including the manifest).',
+      codeLabel: '2. Enter your recovery code', codeHelp: 'Use the recovery code saved when this vault was created. It starts with LWM1-. A wallet signature cannot replace it.', recover: 'Decrypt and verify files', download: 'Download recovered files (.tar.gz)',
+      after: 'After verification, download the archive and open it with your computer’s archive utility (double-click on macOS). It contains ordinary files. This does not activate a Flowmory workspace. Your original encrypted backup stays unchanged.',
+      footer: 'The recovered archive is unencrypted. Save it in a private location. Close this page when finished. Use a current browser with WebCrypto and gzip DecompressionStream support.',
+      working: 'Decrypting and checking every file…', ready: count => `Verified ${count} files. Your recovered archive is ready to download.`,
+      SELECT: 'Choose your backup file and enter its recovery code first.', CODE: 'The recovery code is incomplete or has a typing error. Check the full saved code.', DECRYPT: 'Cannot decrypt this backup. Check that the recovery code belongs to this backup; the file may also be damaged.',
+      PACKAGE: 'This is not a supported Flowmory Format 3 backup. Choose the complete exported JSON or .flowmory3 file.', INTEGRITY: 'The backup size or fingerprint does not match. The file may be incomplete or changed.', LIMIT: 'This backup exceeds this page’s size or archive-entry limit. No partial recovery was created. Choose a smaller previously saved snapshot within these limits, if available.',
+      PATH: 'The archive contains an unsafe or conflicting file path. No recovered download was created.', ARCHIVE: 'The archive is damaged or contains unsupported entries. No recovered download was created.', MANIFEST: 'The file list or file fingerprints do not match the backup manifest. No recovered download was created.', BROWSER: 'This browser does not support local recovery. Open this file in a current Chrome, Edge, Firefox, or Safari browser.', UNKNOWN: 'Recovery could not finish. Check the backup and try again in a current browser.'
+    },
+    zh: {
+      title: '离线恢复你的文件', intro: '在浏览器中打开这份已保存的页面，选择加密备份并输入恢复码。无需账号、钱包、安装应用或连接互联网。',
+      privacy: '所有处理均在此页面内完成，备份与恢复码不会发送到任何地方。请保留这份 HTML、加密备份与恢复码，并将恢复码分开保管。',
+      fileLabel: '1. 选择加密备份', fileHelp: '支持 Flowmory-snapshot.json 或 Format 3 的 .flowmory3 文件。上限：JSON 24 MiB、加密包 16 MiB、解压后归档 128 MiB；20,000 个文件或目录条目（含清单）。',
+      codeLabel: '2. 输入恢复码', codeHelp: '使用创建此记忆库时保存的恢复码，以 LWM1- 开头。钱包签名不能替代恢复码。', recover: '解密并校验文件', download: '下载已恢复文件（.tar.gz）',
+      after: '校验通过后，下载归档并使用电脑的解压工具打开（macOS 可双击）。归档内是普通文件，此操作不会自动启用 Flowmory 工作区。原始加密备份保持不变。',
+      footer: '恢复后的归档未加密，请保存到私密位置。完成后关闭此页面。需要支持 WebCrypto 和 gzip DecompressionStream 的新版浏览器。',
+      working: '正在解密并逐一校验文件…', ready: count => `已校验 ${count} 个文件，可以下载恢复后的归档。`,
+      SELECT: '请先选择备份文件并输入恢复码。', CODE: '恢复码不完整或存在输入错误，请核对已保存的完整恢复码。', DECRYPT: '无法解密，请确认恢复码属于这份备份；也可能是备份文件已损坏。',
+      PACKAGE: '这不是受支持的 Flowmory Format 3 备份，请选择完整导出的 JSON 或 .flowmory3 文件。', INTEGRITY: '备份大小或指纹不匹配，文件可能不完整或被修改。', LIMIT: '备份超过此页面的大小或归档条目数量限制，未生成部分恢复文件。如有更小且符合上限的已保存历史快照，请选择该快照。',
+      PATH: '归档包含不安全或冲突的文件路径，未生成恢复下载。', ARCHIVE: '归档损坏或包含不支持的内容，未生成恢复下载。', MANIFEST: '文件列表或文件指纹与备份清单不一致，未生成恢复下载。', BROWSER: '此浏览器不支持本地恢复，请使用新版 Chrome、Edge、Firefox 或 Safari 打开此文件。', UNKNOWN: '恢复未能完成，请检查备份并使用新版浏览器重试。'
+    }
+  };
+  const file = document.getElementById('file'), code = document.getElementById('code'), button = document.getElementById('recover');
+  const download = document.getElementById('download'), status = document.getElementById('status'), language = document.getElementById('language');
+  let lang = 'en', url, busy = false, message = '', count = 0;
+  function render() {
+    document.documentElement.lang = lang === 'zh' ? 'zh-CN' : 'en';
+    document.title = lang === 'zh' ? 'Flowmory · 离线恢复' : 'Flowmory · Offline recovery';
+    for (const element of document.querySelectorAll('[data-text]')) element.textContent = copy[lang][element.dataset.text];
+    language.textContent = lang === 'en' ? '中文' : 'English';
+    status.textContent = message === 'ready' ? copy[lang].ready(count) : (copy[lang][message] || '');
+  }
+  function clearDownload() {
+    if (url) URL.revokeObjectURL(url);
+    url = undefined; download.hidden = true; download.removeAttribute('href'); download.removeAttribute('download');
+    message = ''; status.className = ''; render();
+  }
+  file.addEventListener('change', clearDownload); code.addEventListener('input', clearDownload);
+  language.addEventListener('click', () => { lang = lang === 'en' ? 'zh' : 'en'; render(); });
+  button.addEventListener('click', async () => {
+    if (busy) return;
+    clearDownload();
+    if (!file.files[0] || !code.value.trim()) { message = 'SELECT'; status.className = 'error'; render(); return; }
+    busy = true; file.disabled = code.disabled = button.disabled = true; message = 'working'; render();
+    try {
+      if (file.files[0].size > MAX_INPUT) fail('LIMIT');
+      const recovered = await recover(new Uint8Array(await file.files[0].arrayBuffer()), code.value);
+      url = URL.createObjectURL(new Blob([recovered.archive], { type: 'application/gzip' }));
+      download.href = url; download.download = 'Flowmory-recovered.tar.gz'; download.hidden = false;
+      count = recovered.fileCount; message = 'ready'; code.value = '';
+    } catch (error) { message = Object.hasOwn(copy.en, error.message) ? error.message : 'UNKNOWN'; status.className = 'error'; }
+    finally { busy = false; file.disabled = code.disabled = button.disabled = false; render(); }
+  });
+  addEventListener('pagehide', () => { clearDownload(); code.value = ''; });
+  render();
+})();
+</script>
+</body>
+</html>

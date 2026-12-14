@@ -1,0 +1,27 @@
+# Keep generated files and local workspace data out of the source release.
+.venv/
+__pycache__/
+*.pyc
+*.log
+.DS_Store
+.env*
+*.tsbuildinfo
+node_modules/
+/web/dist/
+/dist/
+/build/
+/.wheels/
+/.runtime/
+target/
+/raw/
+/wiki/
+/global/
+/projects/
+/state/
+/automation/
+/docs/
+/tests/
+/web/tests/
+/local-records/
+/.internal/
+/.openhands/
