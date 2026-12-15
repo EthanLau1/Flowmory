@@ -27,13 +27,14 @@ import os
 import re
 import secrets
 import stat
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from functools import partial
 from pathlib import Path
 from typing import Any, Callable
 
 from flowmory.dual_docs import OWNED_DOC_MARKER
 from flowmory.runtime_lock import guard
+from flowmory.state_io import atomic_write_json, now_iso, now_utc
 
 FENCE_START = "<!-- FLOWMORY:SYNC:START -->"
 FENCE_END = "<!-- FLOWMORY:SYNC:END -->"
@@ -65,14 +66,6 @@ class SyncNeedsReviewError(RuntimeError):
         self.rollback_errors = rollback_errors
 
 
-def _now_utc() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _now_iso() -> str:
-    return _now_utc().astimezone().isoformat(timespec="seconds")
-
-
 def _sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
@@ -100,17 +93,6 @@ def _normalize_targets(targets: tuple[str, ...] | list[str]) -> tuple[str, ...]:
         if rel not in seen:
             seen.append(rel)
     return tuple(seen)
-
-
-def _atomic_write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
-    try:
-        tmp.write_bytes((json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-        tmp.chmod(0o600)
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def _load_sync_ledger(root: Path) -> dict[str, Any]:
@@ -155,9 +137,9 @@ def _record_sync_ledger(
         "target_hashes": merged_hashes,
         "status": "synced",
         "needs_review_reason": None,
-        "synced_at": _now_iso(),
+        "synced_at": now_iso(),
     }
-    _atomic_write_json(root / SYNC_LEDGER_PATH, ledger)
+    atomic_write_json(root / SYNC_LEDGER_PATH, ledger)
 
 
 def _remove_from_sync_ledger(root: Path, *, project_path: str, cleaned_targets: list[str]) -> None:
@@ -177,10 +159,10 @@ def _remove_from_sync_ledger(root: Path, *, project_path: str, cleaned_targets: 
     if remaining:
         entry["targets"] = remaining
         entry["target_hashes"] = target_hashes
-        entry["updated_at"] = _now_iso()
+        entry["updated_at"] = now_iso()
     else:
         ledger["projects"].pop(project_path, None)
-    _atomic_write_json(root / SYNC_LEDGER_PATH, ledger)
+    atomic_write_json(root / SYNC_LEDGER_PATH, ledger)
 
 
 def _mark_ledger_needs_review(
@@ -201,9 +183,9 @@ def _mark_ledger_needs_review(
             "status": "needs_review",
             "needs_review_reason": reason,
             "rollback_errors": list(rollback_errors),
-            "updated_at": _now_iso(),
+            "updated_at": now_iso(),
         }
-        _atomic_write_json(root / SYNC_LEDGER_PATH, ledger)
+        atomic_write_json(root / SYNC_LEDGER_PATH, ledger)
     except OSError:
         pass
 
@@ -496,7 +478,7 @@ def _write_sync_ticket(
     ttl_seconds: int = PLAN_TTL_SECONDS,
     session_key: str | None = None,
 ) -> tuple[str, str]:
-    now = _now_utc()
+    now = now_utc()
     expires_at = (now + timedelta(seconds=max(1, int(ttl_seconds)))).isoformat(timespec="seconds")
     ticket_body: dict[str, Any] = {
         "schema_version": 3,
@@ -519,7 +501,7 @@ def _write_sync_ticket(
         json.dumps(ticket_body, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
     record = {**ticket_body, "plan_hash": plan_hash}
-    _atomic_write_json(root / SYNC_PLANS_DIR / f"{plan_hash}.json", record)
+    atomic_write_json(root / SYNC_PLANS_DIR / f"{plan_hash}.json", record)
     return plan_hash, expires_at
 
 
@@ -545,7 +527,7 @@ def _validate_ticket(
     if ticket_op != expected_operation:
         raise ValueError("Confirmation ticket operation does not match this request")
     expires_at = datetime.fromisoformat(str(ticket.get("expires_at") or ""))
-    if _now_utc() > expires_at:
+    if now_utc() > expires_at:
         raise ValueError("Sync confirmation ticket expired; preview again")
     ticket_session = ticket.get("session_key")
     if ticket_session is not None and ticket_session != session_key:
@@ -897,8 +879,8 @@ def apply_project_sync(
 
         if ticket_path is not None and ticket_data is not None:
             ticket_data["status"] = "applied"
-            ticket_data["applied_at"] = _now_iso()
-            _atomic_write_json(ticket_path, ticket_data)
+            ticket_data["applied_at"] = now_iso()
+            atomic_write_json(ticket_path, ticket_data)
 
         return {
             "status": "synced" if written else "unchanged",
@@ -1046,8 +1028,8 @@ def remove_project_sync(
 
         if ticket_path is not None and ticket_data is not None:
             ticket_data["status"] = "applied"
-            ticket_data["applied_at"] = _now_iso()
-            _atomic_write_json(ticket_path, ticket_data)
+            ticket_data["applied_at"] = now_iso()
+            atomic_write_json(ticket_path, ticket_data)
 
         return {
             "status": "removed" if cleaned else "unchanged",
@@ -1080,7 +1062,7 @@ def _verify_on_disk_targets(
     for rel in targets:
         try:
             target = _validate_target_path(project_path, rel)
-        except ValueError as exc:
+        except ValueError:
             all_ok = False
             issues.append(f"{rel}:unsafe_path")
             continue

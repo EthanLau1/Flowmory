@@ -275,7 +275,7 @@ def evaluate_promotion(
     key = stable_claim_key(claim)
     target = root / "wiki" / "global" / f"{_safe_path_part(key)}.md"
 
-    if not claim.strip():
+    def reject(reason: str) -> PromotionCandidate:
         return PromotionCandidate(
             claim=claim,
             project_ids=(),
@@ -285,34 +285,17 @@ def evaluate_promotion(
             promoted=False,
             claim_key=key,
             target_path=target,
-            reasons=("empty_claim",),
+            reasons=(reason,),
         )
+
+    if not claim.strip():
+        return reject("empty_claim")
 
     for pattern in FORBIDDEN_PATTERNS:
         if re.search(pattern, claim, re.IGNORECASE):
-            return PromotionCandidate(
-                claim=claim,
-                project_ids=(),
-                event_ids=(),
-                evidence_paths=(),
-                verification_count=0,
-                promoted=False,
-                claim_key=key,
-                target_path=target,
-                reasons=(f"forbidden_pattern:{pattern}",),
-            )
+            return reject(f"forbidden_pattern:{pattern}")
     if _SECRET_RE.search(claim):
-        return PromotionCandidate(
-            claim=claim,
-            project_ids=(),
-            event_ids=(),
-            evidence_paths=(),
-            verification_count=0,
-            promoted=False,
-            claim_key=key,
-            target_path=target,
-            reasons=("secret_in_claim",),
-        )
+        return reject("secret_in_claim")
 
     selected_ids = set(evidence_ids) if evidence_ids is not None else None
     counter_ids = set(counterevidence_ids)
@@ -321,17 +304,7 @@ def evaluate_promotion(
     event_index = {str(event.get("event_id")): event for event in events if event.get("event_id")}
     eligible = _eligible_events(event_index.values(), claim=claim, evidence_ids=selected_ids)
     if not eligible:
-        return PromotionCandidate(
-            claim=claim,
-            project_ids=(),
-            event_ids=(),
-            evidence_paths=(),
-            verification_count=0,
-            promoted=False,
-            claim_key=key,
-            target_path=target,
-            reasons=("no_eligible_durable_events",),
-        )
+        return reject("no_eligible_durable_events")
 
     project_ids = sorted({str(e.get("project_id")) for e in eligible if e.get("project_id")})
     event_ids = tuple(str(e.get("event_id") or "") for e in eligible if e.get("event_id"))
@@ -340,24 +313,20 @@ def evaluate_promotion(
         for e in eligible
         if isinstance(e.get("source"), dict)
     )
-    verification_count = sum(1 for e in eligible if _verified_for_claim(e, claim))
-    verified_projects = sorted(
-        {
-            str(e.get("project_id"))
-            for e in eligible
-            if _verified_for_claim(e, claim) and e.get("project_id")
-        }
-    )
+    verified = [event for event in eligible if _verified_for_claim(event, claim)]
+    verification_count = len(verified)
+    verified_projects = {str(event["project_id"]) for event in verified if event.get("project_id")}
+    event_id_set = set(event_ids)
 
     reasons: list[str] = []
-    if selected_ids is not None and selected_ids - set(event_ids):
+    if selected_ids is not None and selected_ids - event_id_set:
         reasons.append("missing_or_retired_evidence")
     if counter_ids:
         reasons.append("counterevidence_requires_review")
     if any(
         _active_event(e)
         and (
-            set(e.get("retracts_event_ids") or ()) & set(event_ids)
+            set(e.get("retracts_event_ids") or ()) & event_id_set
             or e.get("retracts_claim_key") == key
             or e.get("supersedes_claim_key") == key
         )

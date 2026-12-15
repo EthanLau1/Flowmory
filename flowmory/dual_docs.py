@@ -12,6 +12,8 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from flowmory.state_io import parse_iso
+
 OWNED_DOC_MARKER = "<!-- FLOWMORY-OWNED-DOC:V1 -->"
 COMPANION_OWNED_MARKER = "<!-- FLOWMORY-COMPANION:OWNED -->"
 COLLECTION_OWNED_MARKER = "<!-- FLOWMORY-COLLECTION:OWNED -->"
@@ -234,21 +236,9 @@ def safe_deduplicate_claims(claims: list[dict[str, Any]]) -> tuple[list[dict[str
     return rows, merge_events
 
 
-def _parse_iso(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt
-
-
 def product_release_time(payload: dict) -> datetime:
     """Use the committed time so aging cannot change what a release delivers."""
-    return _parse_iso(payload.get("generated_at")) or datetime.now(timezone.utc)
+    return parse_iso(payload.get("generated_at")) or datetime.now(timezone.utc)
 
 
 def _is_protected_from_age_archive(claim: dict[str, Any]) -> bool:
@@ -313,11 +303,11 @@ def partition_tiered_archive(
             continue
         # Transient observation: archive if observed/captured timestamp is older than cutoff.
         ts = (
-            _parse_iso(claim.get("verified_at"))
-            or _parse_iso(claim.get("observed_at"))
-            or _parse_iso(claim.get("document_at"))
-            or _parse_iso(claim.get("first_collected_at"))
-            or _parse_iso(claim.get("captured_at"))
+            parse_iso(claim.get("verified_at"))
+            or parse_iso(claim.get("observed_at"))
+            or parse_iso(claim.get("document_at"))
+            or parse_iso(claim.get("first_collected_at"))
+            or parse_iso(claim.get("captured_at"))
         )
         if ts is not None and ts < cutoff:
             archived.append({**claim, "archive_reason": f"stale_over_{stale_days}_days"})

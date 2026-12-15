@@ -7,6 +7,8 @@ import hashlib
 import os
 import re
 import sys
+from collections.abc import Callable
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any, Iterable, Mapping, Optional
 
@@ -392,3 +394,109 @@ def emit(
         f"{(completed.stderr or completed.stdout).strip()}\n"
     )
     return completed.returncode
+
+
+@contextmanager
+def seen_session_events(root: Path, tool: str):
+    """Advance the observer cursor only after a successful pass."""
+    path = root / "state" / f"{tool}-session-events.json"
+    payload = load_session_json(path)
+    seen = set(payload) if isinstance(payload, list) else set()
+    yield seen
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(sorted(seen)), encoding="utf-8")
+
+
+def load_session_json(path: Path) -> object:
+    try:
+        return json.loads(path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+
+def first_field(payload: Mapping[str, Any], *keys: str) -> str | None:
+    """Return the first nonempty string in the host's own precedence order."""
+    for key in keys:
+        value = payload.get(key)
+        if isinstance(value, str) and value.strip():
+            return value.strip()
+    return None
+
+
+def root_hint() -> Path:
+    return Path(os.environ.get("FLOWMORY_ROOT") or Path.home() / "Library/Application Support/flowmory-runtime/flowmory")
+
+
+def run_native_payload(
+    handler: Callable[..., dict[str, Any]], host: str, root: Path, phase: str,
+    *, strip_bom: bool = False, resolve_root: bool = True,
+) -> int:
+    """Handle host JSON. Each adapter controls its own phases and response format."""
+    text = sys.stdin.read() or ""
+    try:
+        payload = json.loads(text.lstrip("\ufeff") if strip_bom else text)
+    except json.JSONDecodeError:
+        payload = None
+    if not isinstance(payload, dict):
+        print("{}")
+        return 0
+    try:
+        if resolve_root:
+            root = root.expanduser().resolve()
+        result = handler(payload, root=root, phase=phase)
+        print(json.dumps(result, ensure_ascii=False))
+    except Exception as exc:  # noqa: BLE001
+        sys.stderr.write(f"{host} native hook failed: {exc}\n")
+        print("{}")
+    return 0
+
+
+def _load_state(stamp: Path) -> dict[str, str]:
+    if not stamp.is_file():
+        return {}
+    try:
+        return json.loads(stamp.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return {}
+
+
+def _digest(path: Path) -> str:
+    try:
+        return hashlib.sha1(path.read_bytes()).hexdigest()
+    except OSError:
+        return ""
+
+
+def _first_paragraph(path: Path) -> str:
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return ""
+    return text.split("\n\n", 1)[0].strip()[:600]
+
+
+def observe_notes(root: Path, stamp_file: str, notes: Iterable[Path], *, tool: str,
+                  tag: str | None = None) -> int:
+    """Emit one observation per changed file and retain the host's own cursor."""
+    stamp = root / stamp_file
+    state = dict(_load_state(stamp))
+    rc = 0
+    for note in notes:
+        digest = _digest(note)
+        key = str(note)
+        if state.get(key) == digest:
+            continue
+        state[key] = digest
+        rc |= emit(root, {
+            "tool": tool,
+            "project_path": str(root),
+            "event_type": "workflow_observation",
+            "task": _first_paragraph(note) or f"updated {note.name}",
+            "importance": "project",
+            "privacy": "sanitized",
+            "source": {"kind": "file-watch", "path": key},
+            "files_touched": [key],
+            "tags": [tool, tag or note.parent.name],
+        })
+    stamp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
+    return rc

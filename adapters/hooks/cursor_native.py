@@ -8,19 +8,12 @@ and user metadata remain host-owned and are never persisted.
 from __future__ import annotations
 
 import argparse
-import json
-import os
-import sys
 from pathlib import Path
 from typing import Any
 
-from adapters.hooks._common import structured_handoff
+from adapters.hooks._common import first_field, root_hint, run_native_payload, structured_handoff
 
-
-ROOT_HINT = Path(
-    os.environ.get("FLOWMORY_ROOT")
-    or str(Path.home() / "Library/Application Support/flowmory-runtime/flowmory")
-)
+ROOT_HINT = root_hint()
 
 
 def _project_path(payload: dict[str, Any]) -> str | None:
@@ -29,19 +22,7 @@ def _project_path(payload: dict[str, Any]) -> str | None:
         for value in roots:
             if isinstance(value, str) and value.strip():
                 return value.strip()
-    for key in ("cwd", "project_path"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
-
-
-def _session_id(payload: dict[str, Any]) -> str | None:
-    for key in ("session_id", "conversation_id", "sessionId"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
+    return first_field(payload, "cwd", "project_path")
 
 
 def handle_payload(
@@ -51,7 +32,7 @@ def handle_payload(
 
     normalized_phase = phase.strip().lower().replace("_", "-")
     project_path = _project_path(payload)
-    session_id = _session_id(payload)
+    session_id = first_field(payload, "session_id", "conversation_id", "sessionId")
     if not project_path or not session_id:
         return {}
 
@@ -91,14 +72,6 @@ def handle_payload(
     raise ValueError(f"unsupported Cursor hook phase: {phase}")
 
 
-def _read_payload() -> dict[str, Any] | None:
-    try:
-        value = json.loads((sys.stdin.read() or "").lstrip("\ufeff"))
-    except json.JSONDecodeError:
-        return None
-    return value if isinstance(value, dict) else None
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(prog="cursor-native")
     parser.add_argument("--root", type=Path, default=ROOT_HINT)
@@ -106,19 +79,7 @@ def main() -> int:
         "--phase", choices=("session-start", "session-end"), required=True
     )
     args = parser.parse_args()
-    payload = _read_payload()
-    if payload is None:
-        print("{}")
-        return 0
-    try:
-        result = handle_payload(
-            payload, root=args.root.expanduser().resolve(), phase=args.phase
-        )
-    except Exception as exc:  # noqa: BLE001
-        sys.stderr.write(f"cursor native hook failed: {exc}\n")
-        result = {}
-    print(json.dumps(result, ensure_ascii=False))
-    return 0
+    return run_native_payload(handle_payload, "cursor", args.root, args.phase, strip_bom=True)
 
 
 if __name__ == "__main__":

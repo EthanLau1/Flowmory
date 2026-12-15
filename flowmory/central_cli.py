@@ -1,17 +1,4 @@
-"""New CLI subcommands for the central hub (Phases 1–4).
-
-Adds:
-    flowmory record       — submit a work event
-    flowmory ingest       — process the in-box
-    flowmory context      — render the per-tool context
-    flowmory promote      — promote candidates or scan
-    flowmory insights     — list insight candidates
-    flowmory health       — health snapshot
-
-These are exposed via :mod:`flowmory.cli`. They live in a separate module so
-the existing ``cli.py`` stays untouched and the surface area for the
-central hub is reviewable on its own.
-"""
+"""Commands mounted under ``flowmory hub`` by ``flowmory.cli``."""
 
 from __future__ import annotations
 
@@ -24,30 +11,19 @@ from typing import Optional
 
 import typer
 
-from flowmory import behavior_contract
-from flowmory import closure as flowmory_closure
-from flowmory import forget as flowmory_forget
-from flowmory import health as flowmory_health
-from flowmory import insights as flowmory_insights
-from flowmory import ingest as flowmory_ingest
-from flowmory import promote as flowmory_promote
-from flowmory import project_memory as flowmory_project_memory
-from flowmory import capabilities as flowmory_capabilities
-from flowmory import lifecycle as flowmory_lifecycle
-from flowmory import memory_api as flowmory_memory_api
-from flowmory import hub_service
-from flowmory import migration as flowmory_migration
-from flowmory import memory_federation as flowmory_memory_federation
-from flowmory import session_bridge
-from flowmory.harvest import mutable_ownership_issues, runtime_paths
-from flowmory.recall import render_recall_packet
-from flowmory import registry as flowmory_registry
-from flowmory.capability_proof import PROOF_RECEIPT_SOURCES
-from flowmory.runtime_lock import RuntimeBusyError
+
+def wiki_arg(help_text: str = "Wiki root."):
+    return typer.Argument(Path("."), help=help_text, exists=False)
+
+
+def echo_json(value: object) -> None:
+    typer.echo(json.dumps(value, ensure_ascii=False, indent=2))
 
 
 class _HubGroup(typer.core.TyperGroup):
     def invoke(self, ctx):
+        from flowmory.runtime_lock import RuntimeBusyError
+
         try:
             return super().invoke(ctx)
         except RuntimeBusyError as exc:
@@ -77,9 +53,11 @@ def tools_list_cmd(
     home: Path | None = typer.Option(None, "--home", help="Override the tool discovery home."),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
 ) -> None:
+    from flowmory import hub_service
+
     rows = hub_service.list_tools(root.resolve(), home=home.resolve() if home else None)
     if json_output:
-        typer.echo(json.dumps(rows, ensure_ascii=False, indent=2))
+        echo_json(rows)
         return
     for row in rows:
         collectors = ", ".join(row["collector_modules"]) or "hook/lifecycle"
@@ -99,9 +77,11 @@ def tools_probe_cmd(
 ) -> None:
     """Probe discovery and collector availability without claiming proof."""
 
+    from flowmory import hub_service
+
     rows = hub_service.list_tools(root.resolve(), home=home.resolve() if home else None)
     if json_output:
-        typer.echo(json.dumps(rows, ensure_ascii=False, indent=2))
+        echo_json(rows)
         return
     for row in rows:
         discovered = "discovered" if row["discovered"] else "not-discovered"
@@ -127,9 +107,11 @@ def coverage_cmd(
     project_id: str | None = typer.Option(None, "--project-id"),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
 ) -> None:
+    from flowmory import hub_service
+
     payload = hub_service.coverage_report(root.resolve(), tool=tool, project_id=project_id)
     if json_output:
-        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        echo_json(payload)
         return
     for tool_id, row in payload.items():
         gap = ", ".join(row.get("gaps") or ())
@@ -141,6 +123,8 @@ def behavior_show_cmd(
     root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
 ) -> None:
+    from flowmory import hub_service
+
     payload = hub_service.behavior_show(root.resolve())
     typer.echo(json.dumps(payload, ensure_ascii=False, indent=2) if json_output else payload.get("text", ""))
 
@@ -150,12 +134,15 @@ def behavior_verify_cmd(
     root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
     expected_sha256: str | None = typer.Option(None, "--sha256"),
 ) -> None:
+    from flowmory import hub_service
+
     payload = hub_service.behavior_verify(root.resolve(), expected_sha256=expected_sha256)
-    typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+    echo_json(payload)
     if not payload["valid"]:
         raise typer.Exit(1)
 
 
+@behavior_app.command("sync", help="Synchronize a reviewed behavior contract into a runtime snapshot.")
 @behavior_app.command("snapshot")
 def behavior_snapshot_cmd(
     source: Path = typer.Option(Path("GLOBAL.md"), "--source", help="Human-reviewed GLOBAL.md."),
@@ -163,25 +150,16 @@ def behavior_snapshot_cmd(
 ) -> None:
     """Create a versioned runtime snapshot without changing GLOBAL.md."""
 
-    source_path = source.expanduser()
-    if not source_path.is_absolute():
-        source_path = (Path.cwd() / source_path).resolve()
-    target = behavior_contract.write_snapshot(root.resolve(), source_path)
-    typer.echo(json.dumps({"snapshot": str(target), **behavior_contract.verify(root.resolve())}, ensure_ascii=False, indent=2))
-
-
-@behavior_app.command("sync")
-def behavior_sync_cmd(
-    source: Path = typer.Option(Path("GLOBAL.md"), "--source", help="Human-reviewed GLOBAL.md."),
-    root: Path = typer.Option(Path("."), "--root", help="Runtime data root."),
-) -> None:
-    """Synchronize a reviewed behavior contract into a runtime snapshot."""
+    from flowmory import behavior_contract
 
     source_path = source.expanduser()
     if not source_path.is_absolute():
         source_path = (Path.cwd() / source_path).resolve()
     target = behavior_contract.write_snapshot(root.resolve(), source_path)
-    typer.echo(json.dumps({"snapshot": str(target), **behavior_contract.verify(root.resolve())}, ensure_ascii=False, indent=2))
+    echo_json({"snapshot": str(target), **behavior_contract.verify(root.resolve())})
+
+
+behavior_sync_cmd = behavior_snapshot_cmd
 
 
 @hub_app.command("analyze")
@@ -189,10 +167,12 @@ def analyze_pending_cmd(
     root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
     pending: bool = typer.Option(False, "--pending", help="Process pending candidates."),
 ) -> None:
+    from flowmory import hub_service
+
     if not pending:
         typer.echo("pass --pending to process optional analysis candidates")
         raise typer.Exit(2)
-    typer.echo(json.dumps(hub_service.analyze_pending(root.resolve()), ensure_ascii=False, indent=2))
+    echo_json(hub_service.analyze_pending(root.resolve()))
 
 
 @hub_app.command("review-analysis")
@@ -203,6 +183,8 @@ def review_analysis_cmd(
 ) -> None:
     """Review one validated compiler result without auto-promoting it."""
 
+    from flowmory import hub_service
+
     try:
         payload = hub_service.review_analysis(
             root.resolve(), candidate_id, decision=decision
@@ -210,7 +192,7 @@ def review_analysis_cmd(
     except (FileNotFoundError, ValueError) as exc:
         typer.secho(str(exc), err=True, fg=typer.colors.RED)
         raise typer.Exit(2) from exc
-    typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+    echo_json(payload)
 
 
 @federation_app.command("compile")
@@ -219,7 +201,9 @@ def federation_compile_cmd(
 ) -> None:
     """Compile current Codex/OpenCode native memory into one release."""
 
-    typer.echo(json.dumps(flowmory_memory_federation.compile_federated_memory(root.resolve()), ensure_ascii=False, indent=2))
+    from flowmory import memory_federation as flowmory_memory_federation
+
+    echo_json(flowmory_memory_federation.compile_federated_memory(root.resolve()))
 
 
 @federation_app.command("restore")
@@ -229,7 +213,9 @@ def federation_restore_cmd(
 ) -> None:
     """Restore a previous unified-memory release."""
 
-    typer.echo(json.dumps(flowmory_memory_federation.restore_federated_release(root.resolve(), release_id), ensure_ascii=False, indent=2))
+    from flowmory import memory_federation as flowmory_memory_federation
+
+    echo_json(flowmory_memory_federation.restore_federated_release(root.resolve(), release_id))
 
 
 @hub_app.command("promote-analysis")
@@ -239,12 +225,14 @@ def promote_analysis_cmd(
 ) -> None:
     """Explicitly promote one accepted candidate through stable evidence gates."""
 
+    from flowmory import hub_service
+
     try:
         payload = hub_service.promote_analysis(root.resolve(), candidate_id)
     except (FileNotFoundError, ValueError) as exc:
         typer.secho(str(exc), err=True, fg=typer.colors.RED)
         raise typer.Exit(2) from exc
-    typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+    echo_json(payload)
 
 
 @hub_app.command("verify-cycle")
@@ -253,6 +241,8 @@ def verify_cycle_cmd(
     root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
     strict: bool = typer.Option(False, "--strict"),
 ) -> None:
+    from flowmory import hub_service
+
     effective_root = root.resolve()
     if cycle_id and Path(cycle_id).is_dir() and str(root) == ".":
         effective_root = Path(cycle_id).resolve()
@@ -264,7 +254,7 @@ def verify_cycle_cmd(
         typer.secho("No cycle id or latest receipt found.", err=True, fg=typer.colors.RED)
         raise typer.Exit(2)
     payload = hub_service.verify_cycle(effective_root, cycle_id, strict=strict)
-    typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+    echo_json(payload)
     if not payload["valid"]:
         raise typer.Exit(1)
 
@@ -280,19 +270,7 @@ def handoff_create_nested_cmd(
     next_action: str = typer.Option("", "--next-action"),
     root: Path = typer.Option(Path("."), "--root"),
 ) -> None:
-    from flowmory.handoff import create_handoff
-
-    packet = create_handoff(
-        root.resolve(),
-        project_id=project_id,
-        task_id=task_id,
-        objective=objective,
-        current_state=current_state,
-        source_tool=source_tool,
-        supersedes=supersedes,
-        next_action=next_action,
-    )
-    typer.echo(packet.handoff_id)
+    handoff_create_cmd(project_id, task_id, objective, current_state, source_tool, supersedes, next_action, root)
 
 
 @handoff_app.command("current")
@@ -300,12 +278,7 @@ def handoff_current_nested_cmd(
     project_id: str = typer.Option(..., "--project-id", "-p"),
     root: Path = typer.Option(Path("."), "--root"),
 ) -> None:
-    from flowmory.handoff import load_active, render_handoff_markdown
-
-    packet = load_active(root.resolve(), project_id=project_id)
-    if packet is None:
-        raise typer.Exit(1)
-    typer.echo(render_handoff_markdown(packet))
+    handoff_current_cmd(project_id, root)
 
 
 @handoff_app.command("ack")
@@ -314,10 +287,7 @@ def handoff_ack_nested_cmd(
     target_tool: str = typer.Option(..., "--target-tool"),
     root: Path = typer.Option(Path("."), "--root"),
 ) -> None:
-    from flowmory.handoff import ack_handoff
-
-    ack_handoff(root.resolve(), handoff_id=handoff_id, target_tool=target_tool)
-    typer.echo("ack recorded")
+    handoff_ack_cmd(handoff_id, target_tool, root)
 
 
 @handoff_app.command("close")
@@ -325,10 +295,7 @@ def handoff_close_nested_cmd(
     handoff_id: str = typer.Option(..., "--handoff-id"),
     root: Path = typer.Option(Path("."), "--root"),
 ) -> None:
-    from flowmory.handoff import close_handoff
-
-    closed = close_handoff(root.resolve(), handoff_id=handoff_id)
-    typer.echo(closed.closed_at)
+    handoff_close_cmd(handoff_id, root)
 
 
 def _read_stdin() -> str:
@@ -371,6 +338,8 @@ def record_cmd(
     root: Path = typer.Option(Path("."), "--root", help="Wiki root.", exists=False),
 ) -> None:
     """Submit a work event into ``raw/events/inbox/``."""
+
+    from flowmory import hub_service
 
     root = root.resolve()
 
@@ -463,7 +432,7 @@ def record_cmd(
 
 @hub_app.command("ingest")
 def ingest_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     no_lock: bool = typer.Option(False, "--no-lock", help="Skip lockfile acquisition."),
     promote: bool = typer.Option(
         False,
@@ -473,6 +442,8 @@ def ingest_cmd(
     verbose: bool = typer.Option(False, "--verbose", "-v", help="Verbose output."),
 ) -> None:
     """Ingest events; the legacy ``--promote`` flag is observation-only."""
+
+    from flowmory import ingest as flowmory_ingest
 
     report = flowmory_ingest.run(
         root.resolve(),
@@ -508,9 +479,11 @@ def context_cmd(
     layer: str = typer.Option('project', '--layer', help='rules | project | evidence'),
     question: str | None = typer.Option(None, '--question', help='Required for evidence retrieval.'),
     token_budget: int | None = typer.Option(None, '--token-budget', min=256, max=32768),
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
     """Render the per-tool context (markdown or json)."""
+
+    from flowmory import hub_service
 
     if format not in {"markdown", "json"}:
         typer.secho("--format must be markdown or json", err=True, fg=typer.colors.RED)
@@ -520,12 +493,26 @@ def context_cmd(
         layer=layer, question=question, token_budget=token_budget,
     )
     if format == "json":
-        typer.echo(json.dumps(report.data, ensure_ascii=False, indent=2))
+        echo_json(report.data)
     else:
         typer.echo(report.markdown)
     if report.data['delivery']['status'] == 'blocked':
         typer.secho(report.data['delivery']['reason'], err=True, fg=typer.colors.RED)
         raise typer.Exit(2)
+
+
+def _parse_handoff(raw: str | None) -> dict[str, object] | None:
+    if not raw:
+        return None
+    try:
+        payload = json.loads(raw)
+    except json.JSONDecodeError as exc:
+        typer.secho(f"--handoff-json must be valid JSON: {exc}", err=True, fg=typer.colors.RED)
+        raise typer.Exit(2) from exc
+    if not isinstance(payload, dict):
+        typer.secho("--handoff-json must be a JSON object", err=True, fg=typer.colors.RED)
+        raise typer.Exit(2)
+    return payload
 
 
 @hub_app.command("lifecycle")
@@ -550,6 +537,9 @@ def lifecycle_cmd(
 ) -> None:
     """Handle a native lifecycle boundary with a canonical project root."""
 
+    from flowmory import lifecycle as flowmory_lifecycle
+    from flowmory.capability_proof import PROOF_RECEIPT_SOURCES
+
     if phase not in {"start", "stop"}:
         typer.secho("phase must be start or stop", err=True, fg=typer.colors.RED)
         raise typer.Exit(2)
@@ -572,17 +562,7 @@ def lifecycle_cmd(
         )
         typer.echo(result.context_markdown)
         return
-    handoff_summary = None
-    if handoff_json:
-        try:
-            parsed_handoff = json.loads(handoff_json)
-        except json.JSONDecodeError as exc:
-            typer.secho(f"--handoff-json must be valid JSON: {exc}", err=True, fg=typer.colors.RED)
-            raise typer.Exit(2) from exc
-        if not isinstance(parsed_handoff, dict):
-            typer.secho("--handoff-json must be a JSON object", err=True, fg=typer.colors.RED)
-            raise typer.Exit(2)
-        handoff_summary = parsed_handoff
+    handoff_summary = _parse_handoff(handoff_json)
     result = flowmory_lifecycle.stop(
         root,
         tool=tool,
@@ -614,6 +594,8 @@ def bridge_cmd(
     root: Path = typer.Option(Path("."), "--root", help="Wiki root.", exists=False),
 ) -> None:
     """Run the shared JSON session bridge used by IDEs and CLIs."""
+
+    from flowmory import session_bridge
 
     raw = request
     if raw is None:
@@ -647,7 +629,7 @@ def bridge_cmd(
             typer.secho('STOP: important rules could not be delivered. Check rule sources and the context token budget.', err=True)
             raise typer.Exit(2)
         return
-    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    echo_json(result)
     if result.get('status') == 'blocked':
         raise typer.Exit(2)
 
@@ -678,7 +660,9 @@ def bridge_stop_cmd(
     compatibility-only.
     """
 
-    handoff: dict[str, object] | None = None
+    from flowmory import session_bridge
+    from flowmory.capability_proof import PROOF_RECEIPT_SOURCES
+
     if source in PROOF_RECEIPT_SOURCES:
         typer.secho(
             "bridge-stop cannot claim a proof source without host_proof; "
@@ -687,16 +671,7 @@ def bridge_stop_cmd(
             fg=typer.colors.RED,
         )
         raise typer.Exit(2)
-    if handoff_json:
-        try:
-            parsed = json.loads(handoff_json)
-        except json.JSONDecodeError as exc:
-            typer.secho(f"--handoff-json must be valid JSON: {exc}", err=True, fg=typer.colors.RED)
-            raise typer.Exit(2) from exc
-        if not isinstance(parsed, dict):
-            typer.secho("--handoff-json must be a JSON object", err=True, fg=typer.colors.RED)
-            raise typer.Exit(2)
-        handoff = parsed
+    handoff = _parse_handoff(handoff_json)
 
     request: dict[str, object] = {
         "phase": "stop",
@@ -718,7 +693,7 @@ def bridge_stop_cmd(
     except (TypeError, ValueError) as exc:
         typer.secho(f"invalid bridge stop request: {exc}", err=True, fg=typer.colors.RED)
         raise typer.Exit(2) from exc
-    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    echo_json(result)
 
 
 @hub_app.command("bridge-contract")
@@ -733,6 +708,8 @@ def bridge_contract_cmd(
 ) -> None:
     """Exercise the bridge for each registered tool in simulation mode only."""
 
+    from flowmory import session_bridge
+
     if not simulate:
         typer.secho(
             "refusing live bridge-contract run; pass --simulate with a temporary root",
@@ -741,14 +718,14 @@ def bridge_contract_cmd(
         )
         raise typer.Exit(2)
     result = session_bridge.simulate_registry_contract(root.resolve(), project.resolve())
-    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    echo_json(result)
     if not result["all_contracts_pass"]:
         raise typer.Exit(1)
 
 
 @hub_app.command("promote")
 def promote_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     scan: bool = typer.Option(False, "--scan", help="Scan processed events first."),
     auto: bool = typer.Option(False, "--auto", help="Run promotion directly."),
 ) -> None:
@@ -758,6 +735,8 @@ def promote_cmd(
     The old ``--auto`` writer is retired; global memory can only be written
     through ``hub review-analysis`` followed by ``hub promote-analysis``.
     """
+
+    from flowmory import insights as flowmory_insights, promote as flowmory_promote
 
     root = root.resolve()
     if auto:
@@ -795,7 +774,7 @@ def promote_cmd(
 
 @hub_app.command("insights")
 def insights_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     limit: int = typer.Option(8, "--limit", min=1, max=20),
 ) -> None:
     """List the latest insight-candidate pages under ``wiki/review/``."""
@@ -811,36 +790,17 @@ def insights_cmd(
 
 @hub_app.command("health")
 def health_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
     strict: bool = typer.Option(True, "--strict/--no-strict", help="Require a fresh successful full cycle."),
 ) -> None:
     """Health snapshot: infrastructure, data flow, quality."""
 
+    from flowmory import health as flowmory_health
+
     snapshot = flowmory_health.collect_and_write(root.resolve(), strict=strict)
     if json_output:
-        payload = {
-            "status": snapshot.status,
-            "checked_at": snapshot.checked_at,
-            "infrastructure": snapshot.infrastructure,
-            "data_flow": snapshot.data_flow,
-            "cycle": snapshot.cycle,
-            "capabilities": snapshot.capabilities,
-            "capabilities_scope": snapshot.capabilities_scope,
-            "inbox_counts": snapshot.inbox_counts,
-            "quality": snapshot.quality,
-            "tools": [
-                {
-                    "tool": t.tool,
-                    "last_event_at": t.last_event_at,
-                    "last_event_type": t.last_event_type,
-                    "last_project_id": t.last_project_id,
-                    "event_count": t.event_count,
-                }
-                for t in snapshot.tools
-            ],
-        }
-        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        echo_json(snapshot.to_dict())
     else:
         typer.echo(snapshot.render())
     if snapshot.status == flowmory_health.STATUS_FAILED:
@@ -851,12 +811,14 @@ def health_cmd(
 
 @hub_app.command("closure")
 def closure_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     source_root: Path | None = typer.Option(None, "--source-root", help="Source package root."),
     runtime_root: Path | None = typer.Option(None, "--runtime-root", help="Runtime package root."),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
 ) -> None:
     """Check whether the latest loop has enough evidence to close."""
+
+    from flowmory import closure as flowmory_closure
 
     report = flowmory_closure.check_closure(
         root.resolve(),
@@ -870,7 +832,7 @@ def closure_cmd(
             "failed_checks": report.failed_checks,
             "degraded_checks": report.degraded_checks,
         }
-        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        echo_json(payload)
     else:
         typer.echo(f"# Flowmory Closure - {report.status}")
         for name, status in report.checks.items():
@@ -887,14 +849,16 @@ def closure_cmd(
 
 @hub_app.command("capabilities")
 def capabilities_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
 ) -> None:
     """Probe installed adapters and verified tool read/write receipts."""
 
+    from flowmory import capabilities as flowmory_capabilities
+
     payload = flowmory_capabilities.probe(root.resolve())
     if json_output:
-        typer.echo(json.dumps(payload, ensure_ascii=False, indent=2))
+        echo_json(payload)
         return
     typer.echo("# Flowmory Tool Capabilities")
     for tool, result in payload.items():
@@ -903,13 +867,13 @@ def capabilities_cmd(
 
 @hub_app.command("run-cycle")
 def run_cycle_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
-    """Run one complete installed-runtime collection and audit cycle."""
+    """Run one passive collection refresh and report its exit status."""
 
-    from flowmory.runner import run_cycle
+    from flowmory.collection import run_refresh
 
-    raise typer.Exit(run_cycle(root.resolve()))
+    raise typer.Exit(run_refresh(root.resolve()))
 
 
 @hub_app.command("receipt")
@@ -921,9 +885,12 @@ def receipt_cmd(
     evidence_path: str = typer.Option("", "--evidence-path", help="Evidence path for a qualifying proof receipt."),
     operation_id: str = typer.Option("", "--operation-id", help="Unique operation id for a qualifying proof receipt."),
     detail: str = typer.Option("", "--detail"),
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
     """Record a verified tool read/write receipt."""
+
+    from flowmory import capabilities as flowmory_capabilities
+    from flowmory.capability_proof import PROOF_RECEIPT_SOURCES
 
     if source in PROOF_RECEIPT_SOURCES:
         typer.secho(
@@ -953,9 +920,11 @@ def retain_cmd(
     project: str = typer.Option(..., "--project"),
     tool: str = typer.Option("shell", "--tool"),
     event_type: str = typer.Option("workflow_observation", "--type"),
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
     """Retain one structured work observation for later ingest."""
+
+    from flowmory import memory_api as flowmory_memory_api
 
     result = flowmory_memory_api.retain(root.resolve(), tool=tool, project_path=project, task=task, event_type=event_type)
     typer.echo(json.dumps({
@@ -971,9 +940,12 @@ def recall_cmd(
     limit: int = typer.Option(6, "--limit", min=1, max=20),
     mode: str = typer.Option("compact", "--mode", help="compact | deep"),
     format: str = typer.Option("json", "--format", help="json | markdown"),
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
     """Recall source-backed memory with progressive deterministic retrieval."""
+
+    from flowmory import memory_api as flowmory_memory_api
+    from flowmory.recall import render_recall_packet
 
     if format not in {"json", "markdown"}:
         typer.secho("--format must be json or markdown", err=True, fg=typer.colors.RED)
@@ -1022,22 +994,24 @@ def recall_cmd(
         )
         typer.echo(render_recall_packet(packet_obj).rstrip())
         return
-    typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+    echo_json(result)
 
 
 @hub_app.command("reflect")
 def reflect_cmd(
     project_id: str = typer.Argument(...),
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
     """Reflect processed evidence into one project STATE.md."""
+
+    from flowmory import memory_api as flowmory_memory_api
 
     typer.echo(flowmory_memory_api.reflect_project(root.resolve(), project_id))
 
 
 @hub_app.command("rebuild-projects")
 def rebuild_projects_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     dry_run: bool = typer.Option(
         False,
         "--dry-run",
@@ -1046,18 +1020,22 @@ def rebuild_projects_cmd(
 ) -> None:
     """Rebuild derived project memory from admitted processed evidence."""
 
+    from flowmory import project_memory as flowmory_project_memory
+
     report = flowmory_project_memory.rebuild_project_pages(root.resolve(), dry_run=dry_run)
-    typer.echo(json.dumps(report.as_dict(), ensure_ascii=False, indent=2))
+    echo_json(report.as_dict())
 
 
 @hub_app.command("register-project")
 def register_project_cmd(
     project: Path = typer.Argument(...),
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
     """Register one canonical project for shared memory and CBMEM."""
 
-    typer.echo(json.dumps(flowmory_registry.register(root.resolve(), project), ensure_ascii=False, indent=2))
+    from flowmory import registry as flowmory_registry
+
+    echo_json(flowmory_registry.register(root.resolve(), project))
 
 
 @hub_app.command("recover-privacy")
@@ -1066,15 +1044,19 @@ def recover_privacy_cmd(
     apply: bool = typer.Option(False, "--apply", help="Requeue safe originals; otherwise report only."),
 ) -> None:
     """Revalidate old privacy quarantine without bypassing current protection."""
+    from flowmory import ingest as flowmory_ingest
+
     typer.echo(json.dumps(flowmory_ingest.recover_false_privacy_rejections(root.resolve(), apply=apply)))
 
 
 @hub_app.command("run-supervisor")
 def run_supervisor_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     force: bool = typer.Option(False, "--force", help="Run a full cycle now, regardless of the six-hour due check."),
 ) -> None:
     """Run the supervisor; execute the full cycle when the six-hour window is due."""
+
+    from flowmory.harvest import mutable_ownership_issues
 
     resolved = root.resolve()
     issues = mutable_ownership_issues(resolved)
@@ -1108,6 +1090,9 @@ def migrate_data_owner_cmd(
 ) -> None:
     """Apply only a verified, manifest-bound local data-owner migration."""
 
+    from flowmory import migration as flowmory_migration
+    from flowmory.harvest import runtime_paths
+
     resolved_root = root.expanduser().resolve()
     selected_runtime_base = (
         runtime_base.expanduser().resolve()
@@ -1126,7 +1111,7 @@ def migrate_data_owner_cmd(
         typer.secho(f"migration refused: {exc}", err=True, fg=typer.colors.RED)
         raise typer.Exit(2) from exc
     if json_output:
-        typer.echo(json.dumps(report, ensure_ascii=False, indent=2))
+        echo_json(report)
     else:
         typer.secho("local data-owner migration applied", fg=typer.colors.GREEN)
         typer.echo(f"runtime_root: {report['runtime_root']}")
@@ -1137,7 +1122,7 @@ def migrate_data_owner_cmd(
 @hub_app.command("install-shell-hook")
 def install_shell_hook_cmd(
     ctx: typer.Context,
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     rc: Path | None = typer.Option(
         None, "--rc", help="Override rcfile path (default: ~/.zshrc)."
     ),
@@ -1170,13 +1155,15 @@ def uninstall_shell_hook_cmd(
 
 @hub_app.command("fixup-project-pages")
 def fixup_project_pages_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
     """Rewrite project pages to use the canonical inline-YAML frontmatter.
 
     Used after a schema migration so the audit stops reporting empty
     ``tags`` lists. No data is dropped — only the header is re-emitted.
     """
+
+    from flowmory import project_memory as flowmory_project_memory
 
     rewritten = flowmory_project_memory.normalize_existing_pages(root.resolve())
     for path in rewritten:
@@ -1187,9 +1174,11 @@ def fixup_project_pages_cmd(
 @hub_app.command("forget")
 def forget_cmd(
     event_id: str = typer.Argument(..., help="event_id (uuid) to remove from memory"),
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
     """Remove a single event from raw/, event-index, and its project page."""
+
+    from flowmory import forget as flowmory_forget
 
     result = flowmory_forget.forget_event(root.resolve(), event_id)
     if not result.deleted_files and not result.index_updated:
@@ -1209,9 +1198,11 @@ def retention_cmd(
     bucket: str = typer.Option(
         "processed", "--bucket", help="inbox|processed|rejected|failed"
     ),
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
 ) -> None:
     """Drop event JSON files older than --days from one bucket."""
+
+    from flowmory import forget as flowmory_forget
 
     if bucket == "inbox":
         typer.secho(
@@ -1230,7 +1221,7 @@ def retention_cmd(
 
 @hub_app.command("install-ide-hooks")
 def install_ide_hooks_cmd(
-    root: Path = typer.Argument(Path("."), help="Wiki root.", exists=False),
+    root: Path = wiki_arg(),
     home: Path | None = typer.Option(
         None,
         "--home",

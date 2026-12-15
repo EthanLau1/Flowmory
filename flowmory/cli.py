@@ -5,43 +5,15 @@ from __future__ import annotations
 import shutil
 import subprocess
 import sys
+from contextlib import contextmanager
 from pathlib import Path
 
 import typer
 
-from flowmory import __version__
-from flowmory.harvest import (
-    DEFAULT_LAUNCHD_LABEL,
-    harvest_sources,
-    load_schedule_bundle,
-    render_source_groups,
-    write_schedule_bundle,
-)
-from flowmory.compile import compile_raw_sources, render_compile_report
-from flowmory.query import QueryReport, render_query_report, run_query, save_query_report
-from flowmory.eval import packaged_eval_suite, render_eval_report, run_eval
-from flowmory.audit import render_audit_report, run_audit
-from flowmory.init_scaffold import DEFAULT_SOURCE_TYPES, init_wiki_tree
-from flowmory.raw_tracker import run_raw_status, run_raw_sync
-from flowmory.analysis import analyze_wiki, render_analysis_report, write_analysis_report
-from flowmory.dashboard import write_dashboard_html
-from flowmory.gateway import (
-    DEFAULT_HOST as DEFAULT_GATEWAY_HOST,
-    DEFAULT_PORT as DEFAULT_GATEWAY_PORT,
-    serve_gateway,
-)
-from flowmory.export import render_export_report, write_ai_exports
-from flowmory.review import build_review_report, render_review_report, write_review_page
-from flowmory.schema import render_schema_report, validate_schema
-from flowmory.profiles import DEFAULT_PROFILE, profile_choices
-from flowmory.watch import render_watch_report, run_watch
-from flowmory.structure import render_structure_text
+from flowmory import DEFAULT_GATEWAY_HOST, DEFAULT_GATEWAY_PORT, DEFAULT_LAUNCHD_LABEL, __version__
+from flowmory.profiles import DEFAULT_PROFILE, DEFAULT_SOURCE_TYPES, profile_choices
 from flowmory import cbmem as flowmory_cbmem
-from flowmory.adapters import (
-    render_adapter_report,
-    write_global_adapters,
-)
-from flowmory.central_cli import register as register_central
+from flowmory.central_cli import echo_json, register as register_central, wiki_arg
 
 
 app = typer.Typer(
@@ -58,6 +30,10 @@ app.add_typer(cbmem_app, name="cbmem")
 register_central(app)
 
 
+def _project_arg(help_text: str = "Indexed project directory"):
+    return typer.Argument(..., help=help_text, exists=True, file_okay=False, dir_okay=True)
+
+
 def _version_callback(value: bool) -> None:
     if value:
         typer.echo(__version__)
@@ -69,34 +45,26 @@ def cli(
     version: bool | None = typer.Option(
         None, "--version", "-V", callback=_version_callback, is_eager=True
     ),
-    ) -> None:
+) -> None:
     """flowmory — Flowmory CLI"""
-
 
 
 @app.command("adapters")
 def adapters_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to export adapters from",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to export adapters from"),
 ) -> None:
     """Write reusable Codex/Claude/Copilot/Kiro/Trae/Antigravity/MiniMax/shell adapter files."""
+    from flowmory.adapters import render_adapter_report, write_global_adapters
+
     root = root.resolve()
     report = write_global_adapters(root)
     typer.echo(render_adapter_report(report).rstrip())
     raise typer.Exit(0)
 
 
-
 @app.command("install-global")
 def install_global_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to install global adapters from",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to install global adapters from"),
     home: Path | None = typer.Option(
         None,
         "--home",
@@ -132,13 +100,11 @@ def attach_cmd(
 
 @sources_app.command("list")
 def sources_list_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory with optional flowmory-sources.json",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory with optional flowmory-sources.json"),
 ) -> None:
     """List default and configured tool-memory sources."""
+    from flowmory.harvest import render_source_groups
+
     root = root.resolve()
     typer.echo(render_source_groups(root).rstrip())
     raise typer.Exit(0)
@@ -169,13 +135,7 @@ def cbmem_doctor_cmd() -> None:
 
 @cbmem_app.command("index")
 def cbmem_index_cmd(
-    project: Path = typer.Argument(
-        ...,
-        help="Project directory to index into the code graph",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-    ),
+    project: Path = _project_arg("Project directory to index into the code graph"),
     force: bool = typer.Option(
         False,
         "--force",
@@ -191,35 +151,38 @@ def cbmem_index_cmd(
     raise PermissionError("E_HOST_WRITE_RETIRED")
 
 
-@cbmem_app.command("index-status")
-def cbmem_index_status_cmd(
-    project: Path = typer.Argument(
-        ...,
-        help="Project directory whose graph status to report",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-    ),
-) -> None:
-    """Print the current indexing status of a project directory."""
+@contextmanager
+def _graph_command(project: Path | None = None):
+    """Index status itself does not require a pre-existing graph."""
+    if project is not None and not flowmory_cbmem.is_indexed(project):
+        typer.secho(
+            f"{project} has no .codebase-memory/graph.db.zst. Flowmory only reads existing indexes. "
+            "Check the project with `flowmory cbmem index-status <project-dir>`.",
+            err=True,
+            fg=typer.colors.YELLOW,
+        )
+        raise typer.Exit(2)
     try:
-        result = flowmory_cbmem.index_status(project)
+        yield
     except flowmory_cbmem.CbmemNotFoundError as exc:
         typer.secho(str(exc), err=True, fg=typer.colors.RED)
         raise typer.Exit(1) from exc
+
+
+@cbmem_app.command("index-status")
+def cbmem_index_status_cmd(
+    project: Path = _project_arg("Project directory whose graph status to report"),
+) -> None:
+    """Print the current indexing status of a project directory."""
+    with _graph_command():
+        result = flowmory_cbmem.index_status(project)
     typer.echo(result.stdout.rstrip() or "(no output)")
     raise typer.Exit(0 if result.ok else 1)
 
 
 @cbmem_app.command("search")
 def cbmem_search_cmd(
-    project: Path = typer.Argument(
-        ...,
-        help="Indexed project directory to search",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-    ),
+    project: Path = _project_arg("Indexed project directory to search"),
     symbol: str = typer.Argument(
         ...,
         help="Symbol name (function, class, route, etc.) to look up",
@@ -232,58 +195,26 @@ def cbmem_search_cmd(
     ),
 ) -> None:
     """Search the code graph by symbol name."""
-    if not flowmory_cbmem.is_indexed(project):
-        typer.secho(
-            f"{project} has no .codebase-memory/graph.db.zst — run `flowmory cbmem index {project}` first",
-            err=True,
-            fg=typer.colors.YELLOW,
-        )
-        raise typer.Exit(2)
-    try:
+    with _graph_command(project):
         result = flowmory_cbmem.search(project, symbol, limit=limit)
-    except flowmory_cbmem.CbmemNotFoundError as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(1) from exc
     typer.echo(flowmory_cbmem.render_search_report(symbol, result))
     raise typer.Exit(0 if result.ok else 1)
 
 
 @cbmem_app.command("architecture")
 def cbmem_architecture_cmd(
-    project: Path = typer.Argument(
-        ...,
-        help="Indexed project directory",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-    ),
+    project: Path = _project_arg(),
 ) -> None:
     """One-call architecture summary: languages, packages, routes, hotspots."""
-    if not flowmory_cbmem.is_indexed(project):
-        typer.secho(
-            f"{project} has no .codebase-memory/graph.db.zst — run `flowmory cbmem index {project}` first",
-            err=True,
-            fg=typer.colors.YELLOW,
-        )
-        raise typer.Exit(2)
-    try:
+    with _graph_command(project):
         result = flowmory_cbmem.architecture(project)
-    except flowmory_cbmem.CbmemNotFoundError as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(1) from exc
     typer.echo(flowmory_cbmem.render_architecture_report(result))
     raise typer.Exit(0 if result.ok else 1)
 
 
 @cbmem_app.command("trace")
 def cbmem_trace_cmd(
-    project: Path = typer.Argument(
-        ...,
-        help="Indexed project directory",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-    ),
+    project: Path = _project_arg(),
     symbol: str = typer.Argument(
         ...,
         help="Symbol to start tracing from",
@@ -296,31 +227,15 @@ def cbmem_trace_cmd(
     ),
 ) -> None:
     """Follow call-graph edges out from a symbol."""
-    if not flowmory_cbmem.is_indexed(project):
-        typer.secho(
-            f"{project} has no .codebase-memory/graph.db.zst — run `flowmory cbmem index {project}` first",
-            err=True,
-            fg=typer.colors.YELLOW,
-        )
-        raise typer.Exit(2)
-    try:
+    with _graph_command(project):
         result = flowmory_cbmem.trace_path(project, symbol, depth=depth)
-    except flowmory_cbmem.CbmemNotFoundError as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(1) from exc
     typer.echo(flowmory_cbmem.render_trace_report(symbol, result))
     raise typer.Exit(0 if result.ok else 1)
 
 
 @cbmem_app.command("changes")
 def cbmem_changes_cmd(
-    project: Path = typer.Argument(
-        ...,
-        help="Indexed git project directory",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-    ),
+    project: Path = _project_arg("Indexed git project directory"),
     base: str = typer.Option(
         "HEAD",
         "--base",
@@ -328,58 +243,26 @@ def cbmem_changes_cmd(
     ),
 ) -> None:
     """Map a git diff to affected symbols with risk classification."""
-    if not flowmory_cbmem.is_indexed(project):
-        typer.secho(
-            f"{project} has no .codebase-memory/graph.db.zst — run `flowmory cbmem index {project}` first",
-            err=True,
-            fg=typer.colors.YELLOW,
-        )
-        raise typer.Exit(2)
-    try:
+    with _graph_command(project):
         result = flowmory_cbmem.detect_changes(project, base=base)
-    except flowmory_cbmem.CbmemNotFoundError as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(1) from exc
     typer.echo(flowmory_cbmem.render_changes_report(result))
     raise typer.Exit(0 if result.ok else 1)
 
 
 @cbmem_app.command("dead")
 def cbmem_dead_cmd(
-    project: Path = typer.Argument(
-        ...,
-        help="Indexed project directory",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-    ),
+    project: Path = _project_arg(),
 ) -> None:
     """List symbols with no incoming callers (dead code candidates)."""
-    if not flowmory_cbmem.is_indexed(project):
-        typer.secho(
-            f"{project} has no .codebase-memory/graph.db.zst — run `flowmory cbmem index {project}` first",
-            err=True,
-            fg=typer.colors.YELLOW,
-        )
-        raise typer.Exit(2)
-    try:
+    with _graph_command(project):
         result = flowmory_cbmem.dead_code(project)
-    except flowmory_cbmem.CbmemNotFoundError as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(1) from exc
     typer.echo(flowmory_cbmem.render_dead_code_report(result))
     raise typer.Exit(0 if result.ok else 1)
 
 
 @cbmem_app.command("query")
 def cbmem_query_cmd(
-    project: Path = typer.Argument(
-        ...,
-        help="Indexed project directory",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-    ),
+    project: Path = _project_arg(),
     cypher: str = typer.Argument(
         ...,
         help="Cypher-like query string",
@@ -393,37 +276,22 @@ def cbmem_query_cmd(
             fg=typer.colors.RED,
         )
         raise typer.Exit(2)
-    if not flowmory_cbmem.is_indexed(project):
-        typer.secho(
-            f"{project} has no .codebase-memory/graph.db.zst — run `flowmory cbmem index {project}` first",
-            err=True,
-            fg=typer.colors.YELLOW,
-        )
-        raise typer.Exit(2)
-    try:
-        # The binary exposes `search_graph` for ad-hoc graph queries. Map the
-        # Cypher-style string to a `search` call so the user keeps the
-        # familiar `flowmory cbmem query` UX.
-        result = flowmory_cbmem.search(project, cypher)
-    except flowmory_cbmem.CbmemNotFoundError as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(1) from exc
-    except ValueError as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(2) from exc
+    with _graph_command(project):
+        try:
+            # The binary exposes `search_graph` for ad-hoc graph queries. Map the
+            # Cypher-style string to a `search` call so the user keeps the
+            # familiar `flowmory cbmem query` UX.
+            result = flowmory_cbmem.search(project, cypher)
+        except ValueError as exc:
+            typer.secho(str(exc), err=True, fg=typer.colors.RED)
+            raise typer.Exit(2) from exc
     typer.echo(flowmory_cbmem.render_query_report(result))
     raise typer.Exit(0 if result.ok else 1)
 
 
 @cbmem_app.command("semantic")
 def cbmem_semantic_cmd(
-    project: Path = typer.Argument(
-        ...,
-        help="Indexed project directory",
-        exists=True,
-        file_okay=False,
-        dir_okay=True,
-    ),
+    project: Path = _project_arg(),
     query: str = typer.Argument(
         ...,
         help="Natural-language query for vector search",
@@ -436,18 +304,8 @@ def cbmem_semantic_cmd(
     ),
 ) -> None:
     """Vector search over indexed symbols (bundled Nomic embeddings)."""
-    if not flowmory_cbmem.is_indexed(project):
-        typer.secho(
-            f"{project} has no .codebase-memory/graph.db.zst — run `flowmory cbmem index {project}` first",
-            err=True,
-            fg=typer.colors.YELLOW,
-        )
-        raise typer.Exit(2)
-    try:
+    with _graph_command(project):
         result = flowmory_cbmem.semantic_search(project, query, limit=limit)
-    except flowmory_cbmem.CbmemNotFoundError as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(1) from exc
     typer.echo(flowmory_cbmem.render_query_report(result))
     raise typer.Exit(0 if result.ok else 1)
 
@@ -463,16 +321,14 @@ def structure_cmd(
     ),
 ) -> None:
     """Print the canonical wiki directory layout (what `flowmory init` creates)."""
+    from flowmory.structure import render_structure_text
+
     typer.echo(render_structure_text(profile.lower()).rstrip())
 
 
 @app.command("analyze")
 def analyze_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to inspect",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to inspect"),
     write: bool = typer.Option(
         False,
         "--write",
@@ -480,6 +336,8 @@ def analyze_cmd(
     ),
 ) -> None:
     """Inspect a wiki for hubs, orphans, broken links, and source drift."""
+    from flowmory.analysis import analyze_wiki, render_analysis_report, write_analysis_report
+
     root = root.resolve()
     analysis = analyze_wiki(root)
     report = render_analysis_report(analysis)
@@ -488,6 +346,44 @@ def analyze_cmd(
         out_path = write_analysis_report(root, analysis)
         typer.secho(f"Wrote analysis report to {out_path}", fg=typer.colors.GREEN)
     raise typer.Exit(0 if not analysis.errors else 1)
+
+
+def _query_mode_option():
+    return typer.Option(
+        "standard",
+        "--mode",
+        case_sensitive=False,
+        help="Query depth: quick, standard, deep, thesis, list",
+    )
+
+
+def _eval_mode_option():
+    return typer.Option(
+        "standard",
+        "--eval-mode",
+        case_sensitive=False,
+        help="Eval query mode: quick, standard, deep, thesis, list",
+    )
+
+
+def _eval_suite_option():
+    return typer.Option(
+        None,
+        "--eval-suite",
+        help="Optional eval suite file (question | expected_slug)",
+        exists=False,
+    )
+
+
+def _checked_mode(mode: str, flag: str = "--mode") -> str:
+    value = mode.lower()
+    if value not in {"quick", "standard", "deep", "thesis", "list"}:
+        typer.secho(
+            f"Invalid {flag}. Use quick, standard, deep, thesis, or list.",
+            err=True, fg=typer.colors.RED,
+        )
+        raise typer.Exit(1)
+    return value
 
 
 @app.command("query")
@@ -502,12 +398,7 @@ def query_cmd(
         help="Wiki root directory to inspect",
         exists=False,
     ),
-    mode: str = typer.Option(
-        "standard",
-        "--mode",
-        case_sensitive=False,
-        help="Query depth: quick, standard, deep, thesis, list",
-    ),
+    mode: str = _query_mode_option(),
     limit: int = typer.Option(
         6,
         "--limit",
@@ -522,11 +413,10 @@ def query_cmd(
     ),
 ) -> None:
     """Query the wiki and optionally save the synthesis as an insight page."""
+    from flowmory.query import QueryReport, render_query_report, run_query, save_query_report
+
     root = root.resolve()
-    mode_value = mode.lower()
-    if mode_value not in {"quick", "standard", "deep", "thesis", "list"}:
-        typer.secho("Invalid --mode. Use quick, standard, deep, thesis, or list.", err=True, fg=typer.colors.RED)
-        raise typer.Exit(1)
+    mode_value = _checked_mode(mode)
     report: QueryReport = run_query(root, question, mode=mode_value, limit=limit)
     typer.echo(render_query_report(report).rstrip())
     if save_as:
@@ -536,11 +426,7 @@ def query_cmd(
 
 @app.command("harvest")
 def harvest_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to inspect and refresh",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to inspect and refresh"),
     open_browser: bool = typer.Option(
         False,
         "--open",
@@ -548,6 +434,8 @@ def harvest_cmd(
     ),
 ) -> None:
     """Harvest tool memory sources into raw/ and refresh wiki summaries."""
+    from flowmory.harvest import harvest_sources
+
     root = root.resolve()
     outcome = harvest_sources(root)
     typer.secho(
@@ -571,31 +459,17 @@ def harvest_cmd(
 
 @app.command("watch")
 def watch_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to monitor and refresh",
-        exists=False,
-    ),
-    eval_suite: Path | None = typer.Option(
-        None,
-        "--eval-suite",
-        help="Optional eval suite file (question | expected_slug)",
-        exists=False,
-    ),
-    eval_mode: str = typer.Option(
-        "standard",
-        "--eval-mode",
-        case_sensitive=False,
-        help="Eval query mode: quick, standard, deep, thesis, list",
-    ),
+    root: Path = wiki_arg("Wiki root directory to monitor and refresh"),
+    eval_suite: Path | None = _eval_suite_option(),
+    eval_mode: str = _eval_mode_option(),
 ) -> None:
     """Advance passive source capture and publication without host maintenance."""
+    from flowmory.eval import packaged_eval_suite
+    from flowmory.watch import render_watch_report, run_watch
+
     root = root.resolve()
     suite = eval_suite.resolve() if eval_suite else packaged_eval_suite()
-    mode_value = eval_mode.lower()
-    if mode_value not in {"quick", "standard", "deep", "thesis", "list"}:
-        typer.secho("Invalid --eval-mode. Use quick, standard, deep, thesis, or list.", err=True, fg=typer.colors.RED)
-        raise typer.Exit(1)
+    mode_value = _checked_mode(eval_mode, "--eval-mode")
     report = run_watch(root, eval_suite=suite, eval_mode=mode_value)
     typer.echo(render_watch_report(report).rstrip())
     raise typer.Exit(0 if report.audit.ok else 1)
@@ -603,13 +477,11 @@ def watch_cmd(
 
 @app.command("export")
 def export_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to export",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to export"),
 ) -> None:
     """Write agent-consumable exports: llms.txt, llms-full.txt, and llms.json."""
+    from flowmory.export import render_export_report, write_ai_exports
+
     root = root.resolve()
     report = write_ai_exports(root)
     typer.echo(render_export_report(report).rstrip())
@@ -618,13 +490,11 @@ def export_cmd(
 
 @app.command("compile")
 def compile_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to compile",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to compile"),
 ) -> None:
     """Compile raw sources into deterministic summary pages."""
+    from flowmory.compile import compile_raw_sources, render_compile_report
+
     root = root.resolve()
     report = compile_raw_sources(root)
     typer.echo(render_compile_report(report).rstrip())
@@ -633,11 +503,7 @@ def compile_cmd(
 
 @app.command("schedule")
 def schedule_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to prepare for automation",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to prepare for automation"),
     label: str = typer.Option(
         DEFAULT_LAUNCHD_LABEL,
         "--label",
@@ -650,6 +516,8 @@ def schedule_cmd(
     ),
 ) -> None:
     """Prepare a 30-second passive service bundle inside the runtime only."""
+    from flowmory.harvest import load_schedule_bundle, write_schedule_bundle
+
     if load:
         raise PermissionError("E_HOST_WRITE_RETIRED")
     root = root.resolve()
@@ -670,13 +538,11 @@ def schedule_cmd(
 
 @app.command("schema")
 def schema_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to validate",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to validate"),
 ) -> None:
     """Validate controlled schema keys and allowed page types."""
+    from flowmory.schema import render_schema_report, validate_schema
+
     root = root.resolve()
     report = validate_schema(root)
     typer.echo(render_schema_report(report).rstrip())
@@ -685,11 +551,7 @@ def schema_cmd(
 
 @app.command("review")
 def review_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to review",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to review"),
     write: bool = typer.Option(
         False,
         "--write",
@@ -697,6 +559,8 @@ def review_cmd(
     ),
 ) -> None:
     """Build a deterministic review queue from analysis + schema issues."""
+    from flowmory.review import build_review_report, render_review_report, write_review_page
+
     root = root.resolve()
     report = build_review_report(root)
     typer.echo(render_review_report(report).rstrip())
@@ -719,12 +583,7 @@ def eval_cmd(
         help="Wiki root directory",
         exists=False,
     ),
-    mode: str = typer.Option(
-        "standard",
-        "--mode",
-        case_sensitive=False,
-        help="Query depth: quick, standard, deep, thesis, list",
-    ),
+    mode: str = _query_mode_option(),
     limit: int = typer.Option(
         3,
         "--limit",
@@ -734,12 +593,11 @@ def eval_cmd(
     ),
 ) -> None:
     """Run a reproducible query eval suite against current wiki."""
+    from flowmory.eval import render_eval_report, run_eval
+
     root = root.resolve()
     suite = suite.resolve()
-    mode_value = mode.lower()
-    if mode_value not in {"quick", "standard", "deep", "thesis", "list"}:
-        typer.secho("Invalid --mode. Use quick, standard, deep, thesis, or list.", err=True, fg=typer.colors.RED)
-        raise typer.Exit(1)
+    mode_value = _checked_mode(mode)
     report = run_eval(root, suite, mode=mode_value, limit=limit)
     typer.echo(render_eval_report(report).rstrip())
     raise typer.Exit(0 if report.pass_count == report.total else 1)
@@ -747,31 +605,17 @@ def eval_cmd(
 
 @app.command("audit")
 def audit_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to audit",
-        exists=False,
-    ),
-    eval_suite: Path | None = typer.Option(
-        None,
-        "--eval-suite",
-        help="Optional eval suite file (question | expected_slug)",
-        exists=False,
-    ),
-    eval_mode: str = typer.Option(
-        "standard",
-        "--eval-mode",
-        case_sensitive=False,
-        help="Eval query mode: quick, standard, deep, thesis, list",
-    ),
+    root: Path = wiki_arg("Wiki root directory to audit"),
+    eval_suite: Path | None = _eval_suite_option(),
+    eval_mode: str = _eval_mode_option(),
 ) -> None:
     """Run unified health audit: analyze + schema + review + packaged eval."""
+    from flowmory.eval import packaged_eval_suite
+    from flowmory.audit import render_audit_report, run_audit
+
     root = root.resolve()
     suite = eval_suite.resolve() if eval_suite else packaged_eval_suite()
-    mode_value = eval_mode.lower()
-    if mode_value not in {"quick", "standard", "deep", "thesis", "list"}:
-        typer.secho("Invalid --eval-mode. Use quick, standard, deep, thesis, or list.", err=True, fg=typer.colors.RED)
-        raise typer.Exit(1)
+    mode_value = _checked_mode(eval_mode, "--eval-mode")
     report = run_audit(root, eval_suite=suite, eval_mode=mode_value)
     typer.echo(render_audit_report(report).rstrip())
     raise typer.Exit(0 if report.ok else 1)
@@ -779,11 +623,7 @@ def audit_cmd(
 
 @app.command("dashboard")
 def dashboard_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to inspect",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to inspect"),
     out: Path = typer.Option(
         Path("knowledge-digest.html"),
         "--out",
@@ -811,6 +651,8 @@ def dashboard_cmd(
     ),
 ) -> None:
     """Write a desktop-style HTML dashboard snapshot."""
+    from flowmory.dashboard import write_dashboard_html
+
     if serve:
         typer.secho("Legacy wiki serving is archived; use the two-entry web frontend.", fg=typer.colors.RED)
         raise typer.Exit(2)
@@ -878,11 +720,7 @@ def install_cmd(
         "--check",
         help="Verify that the `flowmory` console script is on PATH and importable",
     ),
-    root: Path = typer.Argument(
-        Path("."),
-        help="Project root containing pyproject.toml",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Project root containing pyproject.toml"),
 ) -> None:
     """Install flowmory as a Python package and verify the `flowmory` entry point.
 
@@ -982,11 +820,7 @@ def install_cmd(
 
 @app.command("serve", hidden=True)
 def serve_cmd(
-    root: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to serve",
-        exists=False,
-    ),
+    root: Path = wiki_arg("Wiki root directory to serve"),
     host: str = typer.Option(
         "127.0.0.1",
         "--host",
@@ -1018,6 +852,8 @@ def gateway_cmd(
     port: int = typer.Option(DEFAULT_GATEWAY_PORT, "--port", help="Port to bind"),
 ) -> None:
     """Serve the JSON API and Web UI (see README.md)."""
+    from flowmory.gateway import serve_gateway
+
     serve_gateway(root.resolve() if root is not None else None, host=host, port=port)
 
 
@@ -1030,12 +866,15 @@ def raw_status(
     ),
 ) -> None:
     """Report new/modified/deleted files vs files.log (no write). Exit 1 if drift."""
+    from flowmory.raw_tracker import run_raw_status
+
     raw = raw.resolve()
     code, msg = run_raw_status(raw)
     typer.echo(msg)
     raise typer.Exit(code)
 
 
+@app.command("checkout", help="Alias for `flowmory raw sync` (updates files.log).")
 @raw_app.command("sync")
 def raw_sync(
     raw: Path = typer.Argument(
@@ -1045,34 +884,20 @@ def raw_sync(
     ),
 ) -> None:
     """Rewrite files.log to match raw/."""
+    from flowmory.raw_tracker import run_raw_sync
+
     raw = raw.resolve()
     code, msg = run_raw_sync(raw)
     typer.echo(msg)
     raise typer.Exit(code)
 
 
-@app.command("checkout")
-def checkout_alias(
-    raw: Path = typer.Argument(
-        Path("raw"),
-        help="Path to raw/ directory",
-        exists=False,
-    ),
-) -> None:
-    """Alias for `flowmory raw sync` (updates files.log)."""
-    raw = raw.resolve()
-    code, msg = run_raw_sync(raw)
-    typer.echo(msg)
-    raise typer.Exit(code)
+checkout_alias = raw_sync
 
 
 @app.command("init")
 def init_cmd(
-    path: Path = typer.Argument(
-        Path("."),
-        help="Wiki root directory to create",
-        exists=False,
-    ),
+    path: Path = wiki_arg("Wiki root directory to create"),
     domain: str = typer.Option(
         "My Wiki",
         "--domain",
@@ -1100,6 +925,9 @@ def init_cmd(
     ),
 ) -> None:
     """Create a new wiki directory structure (INIT)."""
+    from flowmory.init_scaffold import init_wiki_tree
+    from flowmory.raw_tracker import run_raw_sync
+
     root = path.resolve()
     try:
         init_wiki_tree(
@@ -1188,7 +1016,6 @@ def sync_project_cmd(
     remove: bool = typer.Option(False, "--remove", help="Remove only the Flowmory managed block from target files"),
 ) -> None:
     """Sync a project's bounded workflow & memory brief into universal project entry files."""
-    import json
     from flowmory.project_sync import (
         apply_project_sync,
         plan_project_sync,
@@ -1196,6 +1023,16 @@ def sync_project_cmd(
         remove_project_sync,
         sync_all_approved_projects,
     )
+
+    def show_preview(result: dict) -> None:
+        summary = {
+            **result,
+            "targets": [
+                {k: v for k, v in item.items() if k != "planned_content"}
+                for item in result["targets"]
+            ],
+        }
+        echo_json(summary)
 
     target_tuple = tuple(part.strip() for part in targets.split(",") if part.strip())
     if not target_tuple:
@@ -1207,18 +1044,9 @@ def sync_project_cmd(
             typer.secho("--project is required with --remove.", err=True, fg=typer.colors.RED)
             raise typer.Exit(2)
         if preview:
-            result = plan_remove_project_sync(root, project, targets=target_tuple)
-            summary = {
-                **result,
-                "targets": [
-                    {k: v for k, v in item.items() if k != "planned_content"}
-                    for item in result["targets"]
-                ],
-            }
-            typer.echo(json.dumps(summary, ensure_ascii=False, indent=2))
-            raise typer.Exit(0)
-        result = remove_project_sync(root, project, targets=target_tuple)
-        typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+            show_preview(plan_remove_project_sync(root, project, targets=target_tuple))
+        else:
+            echo_json(remove_project_sync(root, project, targets=target_tuple))
         raise typer.Exit(0)
 
     if sync_all:
@@ -1226,7 +1054,7 @@ def sync_project_cmd(
             typer.secho("--preview cannot be combined with --all.", err=True, fg=typer.colors.RED)
             raise typer.Exit(2)
         result = sync_all_approved_projects(root, targets=target_tuple)
-        typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+        echo_json(result)
         raise typer.Exit(0 if result["blocked"] == 0 else 1)
 
     if project is None:
@@ -1239,16 +1067,9 @@ def sync_project_cmd(
         else apply_project_sync(root, project, targets=target_tuple)
     )
     if preview and "targets" in result:
-        summary = {
-            **result,
-            "targets": [
-                {k: v for k, v in item.items() if k != "planned_content"}
-                for item in result["targets"]
-            ],
-        }
-        typer.echo(json.dumps(summary, ensure_ascii=False, indent=2))
+        show_preview(result)
     else:
-        typer.echo(json.dumps(result, ensure_ascii=False, indent=2))
+        echo_json(result)
     raise typer.Exit(0 if result.get("status") in {"ready", "synced", "unchanged"} else 1)
 
 

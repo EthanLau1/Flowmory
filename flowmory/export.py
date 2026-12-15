@@ -3,12 +3,11 @@
 from __future__ import annotations
 
 import json
-import re
 from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from flowmory.analysis import WikiPage, collect_wiki_pages
+from flowmory.analysis import WikiPage, collect_wiki_pages, strip_frontmatter
 
 
 @dataclass(frozen=True)
@@ -20,16 +19,8 @@ class ExportReport:
     pages: int
 
 
-def _strip_frontmatter(text: str) -> str:
-    if text.startswith("---"):
-        match = re.match(r"^---\n.*?\n---\n", text, re.DOTALL)
-        if match:
-            return text[match.end() :]
-    return text
-
-
 def _summary_line(text: str) -> str:
-    body = _strip_frontmatter(text)
+    body = strip_frontmatter(text)
     for raw in body.splitlines():
         line = raw.strip()
         if not line:

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePanelAction } from './usePanelAction';
 import {
   confirmProjectSync,
   confirmRemoveProjectSync,
@@ -21,14 +22,12 @@ export default function ProjectSyncPanel({ language, token, refreshTrigger = 0 }
   const L = (zh: string, en: string) => (language === 'zh' ? zh : en);
   const [data, setData] = useState<ProjectSyncStatusResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<UiMessage>('');
+  const { contextVersion, busy, setBusy, error, setError, runAction } = usePanelAction();
   const [statusMsg, setStatusMsg] = useState<UiMessage>('');
 
   const [selectedTargets, setSelectedTargets] = useState<Record<string, string[]>>({});
   const [preview, setPreview] = useState<{ projectPath: string; targets: string[]; data: ProjectSyncPreviewResponse } | null>(null);
 
-  const contextVersion = useRef(0);
   const statusRequest = useRef(0);
 
   async function refresh() {
@@ -85,22 +84,15 @@ export default function ProjectSyncPanel({ language, token, refreshTrigger = 0 }
 
   async function handlePreview(project: SyncProjectRow, operation: 'sync' | 'remove') {
     if (!token || project.status === 'not_approved') return;
-    const ctx = contextVersion.current;
     const targets = targetsFor(project);
-    setBusy(true);
-    setError('');
     setStatusMsg('');
     setPreview(null);
-    try {
-      const res = operation === 'sync'
-        ? await previewProjectSync(token, project.project_path, targets)
-        : await previewRemoveProjectSync(token, project.project_path, targets);
-      if (ctx === contextVersion.current) setPreview({ projectPath: project.project_path, targets, data: res });
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current) setBusy(false);
-    }
+    return runAction(
+      () => operation === 'sync'
+        ? previewProjectSync(token, project.project_path, targets)
+        : previewRemoveProjectSync(token, project.project_path, targets),
+      data => setPreview({ projectPath: project.project_path, targets, data }),
+    );
   }
 
   async function handleConfirm() {

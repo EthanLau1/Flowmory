@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { usePanelAction } from './usePanelAction';
 import {
   applyRollback,
   fetchFilteredArchive,
@@ -28,7 +29,9 @@ export default function ReleaseVersionPanel({ language, token, projectId, active
   const L = (zh: string, en: string) => (language === 'zh' ? zh : en);
   const [data, setData] = useState<ReleasesListResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState<UiMessage>('');
+  const {
+    contextVersion, busy: rollbackBusy, setBusy: setRollbackBusy, error, setError, runAction,
+  } = usePanelAction();
   const [statusMsg, setStatusMsg] = useState<UiMessage>('');
 
   const [fromId, setFromId] = useState('');
@@ -37,12 +40,10 @@ export default function ReleaseVersionPanel({ language, token, projectId, active
   const [diffBusy, setDiffBusy] = useState(false);
 
   const [rollbackPreview, setRollbackPreview] = useState<RollbackPreviewResponse | null>(null);
-  const [rollbackBusy, setRollbackBusy] = useState(false);
 
   const [archiveItems, setArchiveItems] = useState<ArchiveItem[] | null>(null);
   const [ledgerEntries, setLedgerEntries] = useState<ChangeLedgerEntry[] | null>(null);
 
-  const contextVersion = useRef(0);
   const loadRequest = useRef(0);
   const diffRequest = useRef(0);
   const archiveRequest = useRef(0);
@@ -118,68 +119,39 @@ export default function ReleaseVersionPanel({ language, token, projectId, active
 
   async function handlePreviewRollback(targetId: string) {
     if (!token) return;
-    const ctx = contextVersion.current;
-    setRollbackBusy(true);
-    setError('');
     setStatusMsg('');
     setRollbackPreview(null);
-    try {
-      const res = await previewRollback(token, targetId);
-      if (ctx !== contextVersion.current) return;
-      setRollbackPreview(res);
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current) setRollbackBusy(false);
-    }
+    return runAction(() => previewRollback(token, targetId), res => setRollbackPreview(res));
   }
 
   async function handleConfirmRollback() {
     if (!token || !rollbackPreview || rollbackPreview.status !== 'ready') return;
-    const ctx = contextVersion.current;
-    setRollbackBusy(true);
-    setError('');
-    try {
-      const res = await applyRollback(
-        token,
-        rollbackPreview.target_release_id,
-        rollbackPreview.current_release_id,
-        true,
-        rollbackPreview.target_sha256,
-      );
-      if (ctx !== contextVersion.current) return;
+    return runAction(() => applyRollback(
+      token,
+      rollbackPreview.target_release_id,
+      rollbackPreview.current_release_id,
+      true,
+      rollbackPreview.target_sha256,
+    ), async (res, isCurrent) => {
       setRollbackPreview(null);
       setStatusMsg({
         zh: `已整版回退至 ${res.release_id}（工作流、记忆体与技能视图已同步切换），并已开启防自动覆盖锁。`,
         en: `Rolled back whole release to ${res.release_id} (workflow, memory, and skills views updated) with version lock enabled.`,
       });
       await refresh();
-      if (ctx === contextVersion.current) onRollbackApplied?.();
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current) setRollbackBusy(false);
-    }
+      if (isCurrent()) onRollbackApplied?.();
+    });
   }
 
   async function handleUnlock() {
     if (!token) return;
-    const ctx = contextVersion.current;
-    setRollbackBusy(true);
-    setError('');
-    try {
-      await unlockVersionLock(token);
-      if (ctx !== contextVersion.current) return;
+    return runAction(() => unlockVersionLock(token), async () => {
       setStatusMsg({
         zh: '已解除版本锁，后续自动整理将恢复正常更新。',
         en: 'Version lock cleared. Automatic consolidation can resume.',
       });
       await refresh();
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current) setRollbackBusy(false);
-    }
+    });
   }
 
   async function loadArchive() {

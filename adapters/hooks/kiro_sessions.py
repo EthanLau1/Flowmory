@@ -3,20 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 import time
 from datetime import datetime, timezone
 from pathlib import Path
 
 from flowmory import lifecycle
-from adapters.hooks._common import host_results
-
-
-def _load_json(path: Path) -> object:
-    try:
-        return json.loads(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, json.JSONDecodeError):
-        return None
+from adapters.hooks._common import host_results, load_session_json, seen_session_events
 
 
 def observe(root: Path, sessions_root: Path, seen: set[str], *, settle_seconds: float) -> None:
@@ -24,7 +16,7 @@ def observe(root: Path, sessions_root: Path, seen: set[str], *, settle_seconds: 
         return
     cutoff = time.time() - settle_seconds
     for index_path in sessions_root.glob("*/sessions.json"):
-        payload = _load_json(index_path)
+        payload = load_session_json(index_path)
         if not isinstance(payload, list):
             continue
         for item in payload:
@@ -54,7 +46,7 @@ def observe(root: Path, sessions_root: Path, seen: set[str], *, settle_seconds: 
             if settled and stop_key not in seen:
                 summary = None
                 if session_path.stat().st_size <= 2_000_000:
-                    session = _load_json(session_path)
+                    session = load_session_json(session_path)
                     if isinstance(session, dict):
                         session_workspace = session.get("workspaceDirectory") or session.get("workspacePath")
                         if session_workspace and Path(str(session_workspace)).resolve() != Path(workspace).resolve():
@@ -95,17 +87,13 @@ def main() -> int:
     parser.add_argument("--settle-seconds", type=float, default=30.0)
     args = parser.parse_args()
     root = Path(args.root).expanduser().resolve()
-    seen_path = root / "state" / "kiro-session-events.json"
-    payload = _load_json(seen_path)
-    seen = set(payload) if isinstance(payload, list) else set()
-    observe(
-        root,
-        Path(args.sessions_root).expanduser(),
-        seen,
-        settle_seconds=args.settle_seconds,
-    )
-    seen_path.parent.mkdir(parents=True, exist_ok=True)
-    seen_path.write_text(json.dumps(sorted(seen)), encoding="utf-8")
+    with seen_session_events(root, "kiro") as seen:
+        observe(
+            root,
+            Path(args.sessions_root).expanduser(),
+            seen,
+            settle_seconds=args.settle_seconds,
+        )
     return 0
 
 

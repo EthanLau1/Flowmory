@@ -1,4 +1,4 @@
-import { request } from './client';
+import { auth, request } from './client';
 
 export interface DailyRefreshReport {
   day: string;
@@ -39,7 +39,5 @@ export interface DailyRefreshReport {
 }
 
 export function readDailyRefresh(token: string): Promise<DailyRefreshReport> {
-  return request<DailyRefreshReport>('/api/refresh/daily', {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  return request<DailyRefreshReport>('/api/refresh/daily', auth(token));
 }

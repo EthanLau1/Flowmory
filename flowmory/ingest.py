@@ -87,11 +87,6 @@ class IngestReport:
         return "\n".join(lines)
 
 
-def _move_to(src: Path, *, bucket: str) -> Path:
-    target = inbox.move_event(src, target_bucket=bucket)
-    return target
-
-
 def _safe_load(path: Path) -> dict | None:
     try:
         text = path.read_text(encoding="utf-8")

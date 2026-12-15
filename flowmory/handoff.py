@@ -9,16 +9,14 @@ updated atomically.
 from __future__ import annotations
 
 import json
-import os
-import tempfile
 import uuid
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Mapping
 
 from flowmory.privacy import redact_text
 from flowmory.runtime_lock import runtime_locked
+from flowmory.state_io import atomic_write_json, now_iso as _now
 
 
 HANDOFFS_DIR = Path("state/handoffs")
@@ -26,10 +24,6 @@ ACTIVE_POINTER = "active.json"
 MAX_HANDOFF_TEXT_CHARS = 480
 MAX_HANDOFF_ITEMS = 8
 MAX_HANDOFF_ITEM_CHARS = 240
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 @dataclass(frozen=True)
@@ -293,7 +287,7 @@ def create_handoff(
 
     base = _handoffs_dir(root)
     base.mkdir(parents=True, exist_ok=True)
-    _atomic_write(base / f"{packet.handoff_id}.json", packet.to_dict())
+    atomic_write_json(base / f"{packet.handoff_id}.json", packet.to_dict())
     _write_active(root, packet)
     return packet
 
@@ -354,6 +348,15 @@ def create_handoff_from_summary(
     )
 
 
+def _read_handoff_for_update(root: Path, handoff_id: str) -> tuple[Path, dict[str, Any]]:
+    path = _handoffs_dir(root) / f"{handoff_id}.json"
+    if not path.is_file():
+        raise FileNotFoundError(handoff_id)
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    reject_sensitive_handoff(payload)
+    return path, payload
+
+
 @runtime_locked
 def append_handoff_evidence(
     root: Path, *, handoff_id: str, evidence_ids: Iterable[str]
@@ -361,11 +364,7 @@ def append_handoff_evidence(
     """Append bounded evidence links to an active handoff atomically."""
 
     reject_sensitive_handoff(handoff_id)
-    path = _handoffs_dir(root) / f"{handoff_id}.json"
-    if not path.is_file():
-        raise FileNotFoundError(handoff_id)
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    reject_sensitive_handoff(payload)
+    path, payload = _read_handoff_for_update(root, handoff_id)
     packet = HandoffPacket.from_dict(payload)
     _check_active_privacy(root, packet.project_id)
     if packet.closed_at:
@@ -377,7 +376,7 @@ def append_handoff_evidence(
         field="evidence_ids",
     )
     updated = HandoffPacket.from_dict({**payload, "evidence_ids": merged})
-    _atomic_write(path, updated.to_dict())
+    atomic_write_json(path, updated.to_dict())
     active = load_active(root, project_id=updated.project_id)
     if active and active.handoff_id == handoff_id:
         _write_active(root, updated)
@@ -386,23 +385,7 @@ def append_handoff_evidence(
 
 def _write_active(root: Path, packet: HandoffPacket) -> None:
     target = _active_path(root, project_id=packet.project_id)
-    target.parent.mkdir(parents=True, exist_ok=True)
-    _atomic_write(target, packet.to_dict())
-
-
-def _atomic_write(path: Path, payload: dict[str, Any]) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", dir=str(path.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
-        os.replace(temporary, path)
-    except Exception:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    atomic_write_json(target, packet.to_dict())
 
 
 @runtime_locked
@@ -414,11 +397,7 @@ def ack_handoff(root: Path, *, handoff_id: str, target_tool: str) -> HandoffPack
     """
 
     reject_sensitive_handoff((handoff_id, target_tool))
-    path = _handoffs_dir(root) / f"{handoff_id}.json"
-    if not path.is_file():
-        raise FileNotFoundError(handoff_id)
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    reject_sensitive_handoff(payload)
+    path, payload = _read_handoff_for_update(root, handoff_id)
     packet = HandoffPacket.from_dict(payload)
     _check_active_privacy(root, packet.project_id)
     already_acknowledged = any(
@@ -429,7 +408,7 @@ def ack_handoff(root: Path, *, handoff_id: str, target_tool: str) -> HandoffPack
         packet = HandoffPacket.from_dict(
             {**payload, "verifications": [*packet.verifications, stamp]}
         )
-    _atomic_write(path, packet.to_dict())
+    atomic_write_json(path, packet.to_dict())
     if (active := load_active(root, project_id=packet.project_id)) and active.handoff_id == handoff_id:
         _write_active(root, packet)
     return _safe_packet(packet)
@@ -445,14 +424,10 @@ def close_handoff(root: Path, *, handoff_id: str) -> HandoffPacket:
     """
 
     reject_sensitive_handoff(handoff_id)
-    path = _handoffs_dir(root) / f"{handoff_id}.json"
-    if not path.is_file():
-        raise FileNotFoundError(handoff_id)
-    payload = json.loads(path.read_text(encoding="utf-8"))
-    reject_sensitive_handoff(payload)
+    path, payload = _read_handoff_for_update(root, handoff_id)
     _check_active_privacy(root, str(payload.get("project_id") or ""))
     packet = HandoffPacket.from_dict({**payload, "closed_at": _now()})
-    _atomic_write(path, packet.to_dict())
+    atomic_write_json(path, packet.to_dict())
     active_path = _active_path(root, project_id=packet.project_id)
     if active_path.is_file():
         try:

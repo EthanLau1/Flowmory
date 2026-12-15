@@ -1,4 +1,4 @@
-import { request } from './client';
+import { auth, post, request } from './client';
 import { ENDPOINTS } from './endpoints';
 
 export interface SyncToolState {
@@ -73,42 +73,22 @@ export interface ProjectSyncConfirmResponse {
   untouched_files?: string[];
 }
 
-function auth(token: string) {
-  return { headers: { Authorization: `Bearer ${token}` } };
-}
-
 export function fetchProjectSyncStatus(token: string) {
   return request<ProjectSyncStatusResponse>(ENDPOINTS.projectSyncStatus, auth(token));
 }
 
 export function previewProjectSync(token: string, projectPath: string, targets: string[]) {
-  return request<ProjectSyncPreviewResponse>(ENDPOINTS.projectSyncPreview, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify({ project_path: projectPath, targets }),
-  });
+  return post<ProjectSyncPreviewResponse>(ENDPOINTS.projectSyncPreview, token, { project_path: projectPath, targets });
 }
 
 export function confirmProjectSync(token: string, projectPath: string, planHash: string, targets: string[]) {
-  return request<ProjectSyncConfirmResponse>(ENDPOINTS.projectSyncConfirm, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify({ project_path: projectPath, plan_hash: planHash, targets }),
-  });
+  return post<ProjectSyncConfirmResponse>(ENDPOINTS.projectSyncConfirm, token, { project_path: projectPath, plan_hash: planHash, targets });
 }
 
 export function previewRemoveProjectSync(token: string, projectPath: string, targets: string[]) {
-  return request<ProjectSyncPreviewResponse>(ENDPOINTS.projectSyncRemovePreview, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify({ project_path: projectPath, targets }),
-  });
+  return post<ProjectSyncPreviewResponse>(ENDPOINTS.projectSyncRemovePreview, token, { project_path: projectPath, targets });
 }
 
 export function confirmRemoveProjectSync(token: string, projectPath: string, planHash: string, targets: string[]) {
-  return request<ProjectSyncConfirmResponse>(ENDPOINTS.projectSyncRemoveConfirm, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify({ project_path: projectPath, plan_hash: planHash, targets }),
-  });
+  return post<ProjectSyncConfirmResponse>(ENDPOINTS.projectSyncRemoveConfirm, token, { project_path: projectPath, plan_hash: planHash, targets });
 }

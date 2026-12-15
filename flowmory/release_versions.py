@@ -16,8 +16,6 @@ import hashlib
 import json
 import os
 import re
-import secrets
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -31,25 +29,11 @@ from flowmory.dual_docs import (
 from flowmory.privacy import redact_text
 from flowmory.runtime_lock import guard
 from flowmory.user_scope import ensure_user_scope
+from flowmory.state_io import atomic_write_json, now_iso
 
 VERSION_LOCK_PATH = Path("state/federation/version-lock.json")
 _RELEASE_ID_RE = re.compile(r"^release-[A-Za-z0-9T-]+$")
 _UNSET = object()
-
-
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-
-
-def _atomic_write_json(path: Path, data: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
-    try:
-        tmp.write_bytes((json.dumps(data, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-        tmp.chmod(0o600)
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def _read_json_if_regular(path: Path) -> dict[str, Any] | None:
@@ -461,7 +445,7 @@ def read_filtered_change_ledger(
         active_pool,
         archived,
         merge_events,
-        timestamp=str(payload.get("generated_at") or _now_iso()),
+        timestamp=str(payload.get("generated_at") or now_iso()),
     )
     redacted_entries = [
         {
@@ -496,7 +480,7 @@ def apply_version_lock_notice(root: Path, lock_update: dict[str, Any] | None) ->
     if not isinstance(lock_update, dict) or not lock_update.get("locked"):
         return
     root = Path(root).expanduser().resolve()
-    _atomic_write_json(root / VERSION_LOCK_PATH, lock_update)
+    atomic_write_json(root / VERSION_LOCK_PATH, lock_update)
 
 
 def should_hold_for_version_lock(
@@ -538,11 +522,11 @@ def should_hold_for_version_lock(
             **data,
             "source_changed": True,
             "pending_content_sha256": candidate_content_sha256,
-            "source_changed_at": _now_iso(),
+            "source_changed_at": now_iso(),
         }
         if persist_notice:
             try:
-                _atomic_write_json(lock_file, lock_update)
+                atomic_write_json(lock_file, lock_update)
             except OSError:
                 pass
     result: dict[str, Any] = {
@@ -657,7 +641,7 @@ def apply_rollback(
         restored = mf.restore_federated_release(root, target_release_id, owner_id=owner_id,
                                                 expected_sha256=preview["target_sha256"])
         if lock:
-            _atomic_write_json(
+            atomic_write_json(
                 root / VERSION_LOCK_PATH,
                 {
                     "schema_version": 1,
@@ -665,7 +649,7 @@ def apply_rollback(
                     "locked_release_id": target_release_id,
                     "rejected_release_id": current_id,
                     "rejected_content_sha256": rejected_hash,
-                    "locked_at": _now_iso(),
+                    "locked_at": now_iso(),
                     "source_changed": False,
                     "pending_content_sha256": None,
                 },

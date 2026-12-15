@@ -1,9 +1,9 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
-import { FlowmoryApiError, request, subscribeSessionExpiry } from './api/client';
+import { auth, post, FlowmoryApiError, request, subscribeSessionExpiry } from './api/client';
 import { openSession, type Session } from './api/session';
 import { PRODUCT } from './product';
 import { workspaceNavigation } from './WorkspaceNavigation';
-import { createEncryptedBackup } from './api/backup';
+import { createEncryptedBackup, type BackupRecord as BackupReceipt } from './api/backup';
 import { ENDPOINTS, sameRuntime, type RuntimeStatus } from './api/endpoints';
 import UnifiedOverview from './UnifiedOverview';
 import ProjectProducts from './ProjectProducts';
@@ -82,14 +82,9 @@ interface RestoreProjectOption {
   label: string;
 }
 
-interface BackupRecord {
-  backup_id: string;
+interface BackupRecord extends BackupReceipt {
   wallet: string;
-  snapshot_hash: string;
-  byte_size: number;
   created_at: string;
-  tx_hash?: string;
-  manifest?: { total_files?: number };
 }
 
 interface BackupIndex {
@@ -272,8 +267,8 @@ export default function App() {
   const [stagedRestore, setStagedRestore] = useState<StagedRestore | null>(null);
   const currentStagedRestore = useRef(stagedRestore);
   currentStagedRestore.current = stagedRestore;
-  const [restored, setRestored] = useState(false);
   const [restoreSummary, setRestoreSummary] = useState<(RestoreEffects & { files: number; job_id: string }) | null>(null);
+  const restored = restoreSummary !== null;
   const [restoreMsg, setRestoreMsg] = useState<UiMessage>('');
   const [restoreError, setRestoreError] = useState<UiMessage>('');
   const [restoreJobs, setRestoreJobs] = useState<RestoreJobSummary[]>([]);
@@ -325,9 +320,7 @@ export default function App() {
       && sameRuntime(expected, runtimeRef.current);
     setVaultError('');
     try {
-      const res = await request<VaultStatus>(ENDPOINTS.vaultStatus, token ? {
-        headers: { Authorization: `Bearer ${token}` },
-      } : undefined);
+      const res = await request<VaultStatus>(ENDPOINTS.vaultStatus, token ? auth(token) : undefined);
       if (!current()) return;
       if (knownVaultId && res.vault_id !== knownVaultId) {
         throw new Error('The vault status does not match the just-confirmed vault. Reload its status before starting another operation.');
@@ -346,61 +339,15 @@ export default function App() {
   }
 
   function clearBackend() {
-    invalidateBinding();
-    setBindingReceipt(null);
+    clearSessionState();
     setProjectPath('');
     setRecordsPath(previous => (previous === null ? null : ''));
     setRuntime(null);
     runtimeRef.current = null;
-    setDiscovery(null);
-    setUnified(null);
-    ++unifiedRequest.current;
-    setUnifiedLoading(false);
-    ++restoreJobsRequest.current;
-    ++restoreJobDetailRequest.current;
-    ++backupsRequest.current;
     setRegistration(null);
     setManualTool('');
     setAutomaticTool('');
-    setSession(null);
-    sessionToken.current = undefined;
-    ++vaultRequest.current;
-    setVaultError('');
     setOwnerAccessCode('');
-    setBackups([]);
-    setLegacyBackupIds([]);
-    setBackupIndex(undefined);
-    setWorkspaceAuthorized('');
-    setWorkspaceRevoked('');
-    setShareWith('');
-    setRevokePending('');
-    setSelectedBackupForDownload('');
-    setSelectedBackupForRestore('');
-    setVaultStatus(null);
-    setVaultKeyHandle('');
-    setVaultKeyStorage('');
-    setStagedRestore(null);
-    setImportedSnapshot(null);
-    setActivationUncertain('');
-    setRestored(false);
-    setRestoreSummary(null);
-    setRestoreJobs([]);
-    setRestoreJobsBusy(false);
-    setRestoreJobsError('');
-    setSelectedRestoreJobId('');
-    setRestoreJobDetail(null);
-    setRestoreJobDetailBusy(false);
-    setRestoreProjects([]);
-    setRestoreProjectsBusy(false);
-    setRestoreProjectsError('');
-    setGeneratedRecovery(null);
-    setBackupRecoveryCode('');
-    setRestoreRecoveryCode('');
-    setBackupMsg('');
-    setBackupError('');
-    setBackupListError('');
-    setRestoreMsg('');
-    setRestoreError('');
     setSessionError('');
   }
 
@@ -432,7 +379,7 @@ export default function App() {
       await checkRuntime();
       const result = await request<UnifiedSnapshot>(
         `${ENDPOINTS.unifiedStatus}?offset=${offset}`,
-        activeToken ? { headers: { Authorization: `Bearer ${activeToken}` } } : undefined,
+        activeToken ? auth(activeToken) : undefined,
       );
       await checkRuntime();
       if (requestId === unifiedRequest.current) {
@@ -472,7 +419,7 @@ export default function App() {
       runtimeRef.current = current;
       setRuntime(current);
       setProjectPath(previous => (identityChanged ? current.project?.path || '' : previous || current.project?.path || ''));
-      const options = activeToken && !identityChanged ? { headers: { Authorization: `Bearer ${activeToken}` } } : undefined;
+      const options = activeToken && !identityChanged ? auth(activeToken) : undefined;
       function isCurrent() {
         return requestId === discoveryRequest.current && (!options || activeToken === sessionToken.current)
           && sameRuntime(current, runtimeRef.current);
@@ -533,7 +480,7 @@ export default function App() {
   async function register(event: React.FormEvent) {
     event.preventDefault();
     if (!session || !input.trim() || !backendReady || operationLock.current || renderedVersion !== bindingVersion.current) return;
-    const headers = { Authorization: `Bearer ${session.token}` };
+    const location = { input: input.trim() };
     const version = invalidateBinding();
     operationLock.current = true;
     setRegistering(true);
@@ -541,18 +488,10 @@ export default function App() {
     try {
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
-      const resolved = await request<ResolvedLocation>(ENDPOINTS.resolve, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ input: input.trim() }),
-      });
+      const resolved = await post<ResolvedLocation>(ENDPOINTS.resolve, session.token, location);
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
-      const registered = await request<Registration>(ENDPOINTS.register, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ input: input.trim() }),
-      });
+      const registered = await post<Registration>(ENDPOINTS.register, session.token, location);
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
       setRegistration({ ...resolved, management_status: registered.management_status });
@@ -582,6 +521,23 @@ export default function App() {
     setRestoreProjectsBusy(false);
   }
 
+  function resetRestoreSelection() {
+    cancelRestoreJobRead();
+    setStagedRestore(null);
+    setRestoreSummary(null);
+    if (restoreJobDetail?.status === 'staged') {
+      setSelectedRestoreJobId('');
+      setRestoreJobDetail(null);
+    }
+    setRestoreMsg('');
+  }
+
+  function clearRestoreProjects() {
+    setRestoreProjects([]);
+    setRestoreProjectsBusy(false);
+    setRestoreProjectsError('');
+  }
+
   async function loadRestoreProjects(jobId: string, token: string, requestId: number) {
     setRestoreProjectsBusy(true);
     setRestoreProjectsError('');
@@ -589,7 +545,7 @@ export default function App() {
       await checkRuntime();
       const result = await request<{ restore_job_id: string; projects: RestoreProjectOption[] }>(
         ENDPOINTS.restoreProjects(jobId),
-        { headers: { Authorization: `Bearer ${token}` } },
+        auth(token),
       );
       await checkRuntime();
       if (requestId !== restoreJobDetailRequest.current) return;
@@ -611,18 +567,11 @@ export default function App() {
     setRestoreJobDetail(null);
     setRestoreJobDetailBusy(true);
     setStagedRestore(null);
-    if (!preserveActivation) {
-      setRestored(false);
-      setRestoreSummary(null);
-    }
-    setRestoreProjects([]);
-    setRestoreProjectsBusy(false);
-    setRestoreProjectsError('');
+    if (!preserveActivation) setRestoreSummary(null);
+    clearRestoreProjects();
     try {
       await checkRuntime();
-      const result = await request<RestoreJobDetail>(ENDPOINTS.restoreJob(jobId), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const result = await request<RestoreJobDetail>(ENDPOINTS.restoreJob(jobId), auth(token));
       await checkRuntime();
       if (result.restore_job_id !== jobId || !result.evidence) throw new Error('恢复作业证据记录不完整。');
       if (requestId !== restoreJobDetailRequest.current) return;
@@ -654,7 +603,6 @@ export default function App() {
       } else if (result.status === 'awaiting_host_readback') {
         const receipt = result.evidence.history?.activation_receipt;
         const files = result.files_restored ?? receipt?.files_restored ?? 0;
-        setRestored(true);
         setRestoreSummary({
           files,
           job_id: jobId,
@@ -664,17 +612,13 @@ export default function App() {
         });
         await loadRestoreProjects(jobId, token, requestId);
       } else {
-        setRestored(false);
         setRestoreSummary(null);
       }
       return result;
     } catch (error) {
       if (requestId === restoreJobDetailRequest.current) {
         setRestoreJobDetail(null);
-        if (!preserveActivation) {
-          setRestored(false);
-          setRestoreSummary(null);
-        }
+        if (!preserveActivation) setRestoreSummary(null);
         setRestoreJobsError(message(error));
       }
     } finally {
@@ -688,9 +632,7 @@ export default function App() {
     setRestoreJobsError('');
     try {
       await checkRuntime();
-      const result = await request<{ jobs: RestoreJobSummary[]; skipped_jobs?: number }>(ENDPOINTS.restoreJobs, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const result = await request<{ jobs: RestoreJobSummary[]; skipped_jobs?: number }>(ENDPOINTS.restoreJobs, auth(token));
       await checkRuntime();
       if (!Array.isArray(result.jobs) || result.jobs.some(job => !job.restore_job_id || typeof job.status !== 'string')) {
         throw new Error('恢复作业列表格式无效。');
@@ -712,11 +654,8 @@ export default function App() {
       } else if (!preserveActivation) {
         setSelectedRestoreJobId('');
         setRestoreJobDetail(null);
-        setRestoreProjects([]);
-        setRestoreProjectsBusy(false);
-        setRestoreProjectsError('');
+        clearRestoreProjects();
         setStagedRestore(null);
-        setRestored(false);
         setRestoreSummary(null);
       }
     } catch (error) {
@@ -737,9 +676,7 @@ export default function App() {
         backups: BackupRecord[];
         index: BackupIndex;
       }>(
-        ENDPOINTS.backupList + '?include_index_status=1', {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+        ENDPOINTS.backupList + '?include_index_status=1', auth(token));
       if (requestId !== backupsRequest.current) return;
       const list = Array.isArray(result) ? result : result.backups;
       const legacyIds = Array.isArray(result) ? [] : result.index.needs_key?.map(row => row.backup_id) ?? [];
@@ -791,9 +728,7 @@ export default function App() {
     setBackupError('');
     try {
       await checkRuntime();
-      await request(ENDPOINTS.backupIndexRepair, {
-        method: 'POST', headers: { Authorization: `Bearer ${session.token}` }, body: '{}',
-      });
+      await post(ENDPOINTS.backupIndexRepair, session.token, {});
       await loadBackups(session.token);
     } catch (error) {
       setBackupError(message(error));
@@ -804,18 +739,22 @@ export default function App() {
   }
 
   function clearLocalAccess() {
+    ++discoveryRequest.current;
+    setDiscovering(false);
+    clearSessionState();
+  }
+
+  // A backend change detected during discovery must not cancel that same request.
+  function clearSessionState() {
+    cancelRestoreJobRead();
     sessionToken.current = undefined;
     invalidateBinding();
     setBindingReceipt(null);
     ++vaultRequest.current;
-    ++discoveryRequest.current;
-    setDiscovering(false);
     ++unifiedRequest.current;
     setUnifiedLoading(false);
     setUnified(null);
     setDiscovery(null);
-    ++restoreJobsRequest.current;
-    ++restoreJobDetailRequest.current;
     ++backupsRequest.current;
     setSession(null);
     setBackups([]);
@@ -830,16 +769,12 @@ export default function App() {
     setImportedSnapshot(null);
     setStagedRestore(null);
     setActivationUncertain('');
-    setRestored(false);
     setRestoreSummary(null);
     setRestoreJobs([]);
-    setRestoreJobsBusy(false);
     setRestoreJobsError('');
     setSelectedRestoreJobId('');
     setRestoreJobDetail(null);
-    setRestoreJobDetailBusy(false);
     setRestoreProjects([]);
-    setRestoreProjectsBusy(false);
     setRestoreProjectsError('');
     setBackupRecoveryCode('');
     setRestoreRecoveryCode('');
@@ -882,17 +817,10 @@ export default function App() {
     try {
       try {
         if (keyHandleToLock) {
-          await request(ENDPOINTS.vaultLock, {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${tokenToRevoke}` },
-            body: JSON.stringify({ key_handle: keyHandleToLock }),
-          });
+          await post(ENDPOINTS.vaultLock, tokenToRevoke, { key_handle: keyHandleToLock });
         }
       } finally {
-        await request(ENDPOINTS.logout, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${tokenToRevoke}` },
-        });
+        await request(ENDPOINTS.logout, { method: 'POST', ...auth(tokenToRevoke) });
       }
     } catch (error) {
       const detail = message(error);
@@ -914,11 +842,7 @@ export default function App() {
     setBackupError('');
     try {
       await checkRuntime();
-      const res = await request<{ status: string; recovery_code: string; vault_id: string }>(ENDPOINTS.vaultSetup, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.token}` },
-        body: JSON.stringify({}),
-      });
+      const res = await post<{ status: string; recovery_code: string; vault_id: string }>(ENDPOINTS.vaultSetup, session.token, {});
       if (session.token !== sessionToken.current) return;
       await checkRuntime();
       if (session.token !== sessionToken.current) return;
@@ -954,19 +878,12 @@ export default function App() {
     try {
       await checkRuntime();
       const needsFirstTimeVerify = vaultStatus?.recovery_verified === false || Boolean(generatedRecovery);
+      const unlock = { vault_id: vaultId, recovery_code: backupRecoveryCode.trim() };
       if (needsFirstTimeVerify) {
-        await request(ENDPOINTS.vaultVerify, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${session.token}` },
-          body: JSON.stringify({ vault_id: vaultId, recovery_code: backupRecoveryCode.trim() }),
-        });
+        await post(ENDPOINTS.vaultVerify, session.token, unlock);
         if (session.token !== sessionToken.current) return;
       }
-      const unlocked = await request<{ vault_id: string; key_handle: string; key_storage?: string }>(ENDPOINTS.vaultUnlock, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.token}` },
-        body: JSON.stringify({ vault_id: vaultId, recovery_code: backupRecoveryCode.trim() }),
-      });
+      const unlocked = await post<{ vault_id: string; key_handle: string; key_storage?: string }>(ENDPOINTS.vaultUnlock, session.token, unlock);
       if (!unlocked.key_handle || unlocked.vault_id !== vaultId) throw new Error('The vault did not return a valid unlock handle for the selected vault.');
       await checkRuntime();
       if (session.token !== sessionToken.current) return;
@@ -1048,7 +965,6 @@ export default function App() {
       if (session.token !== sessionToken.current) return;
       cancelRestoreJobRead();
       setImportedSnapshot(null);
-      setRestored(false);
       setRestoreSummary(null);
       setRestoreProjects([]);
       setRestoreProjectsError('');
@@ -1066,11 +982,8 @@ export default function App() {
     if (!session || !backendReady || activationUncertain || restoreReadBusy || operationLock.current) return;
     operationLock.current = true;
     setStagedRestore(null);
-    setRestored(false);
     setRestoreSummary(null);
-    setRestoreProjects([]);
-    setRestoreProjectsBusy(false);
-    setRestoreProjectsError('');
+    clearRestoreProjects();
     setRestoreBusy(true);
     setRestoreError('');
     setRestoreMsg('');
@@ -1078,17 +991,12 @@ export default function App() {
       await checkRuntime();
       const targetId = importedSnapshot?.backup_id || backupId || selectedBackupForRestore || restoreBackupIds[0];
       if (!targetId) throw new Error('未找到可用备份，请先创建一次备份。');
-      const res = await request<StagedRestore>(ENDPOINTS.restorePrepare, {
-        method: 'POST',
-        timeoutMs: 60_000,
-        headers: { Authorization: `Bearer ${session.token}` },
-        body: JSON.stringify({
-          backup_id: targetId,
-          recovery_code: restoreRecoveryCode.trim() || undefined,
-          key_handle: restoreRecoveryCode.trim() ? undefined : vaultKeyHandle || undefined,
-          encrypted_payload_b64: importedSnapshot?.encrypted_payload_b64,
-        }),
-      });
+      const res = await post<StagedRestore>(ENDPOINTS.restorePrepare, session.token, {
+        backup_id: targetId,
+        recovery_code: restoreRecoveryCode.trim() || undefined,
+        key_handle: restoreRecoveryCode.trim() ? undefined : vaultKeyHandle || undefined,
+        encrypted_payload_b64: importedSnapshot?.encrypted_payload_b64,
+      }, 60_000);
       await checkRuntime();
       if (session.token !== sessionToken.current) return;
       showStagedRestore(res, targetId);
@@ -1112,20 +1020,15 @@ export default function App() {
     try {
       await checkRuntime();
       submitted = true;
-      const res = await request<RestoreEffects & {
+      const res = await post<RestoreEffects & {
         status: string;
         files_restored: number;
         tools_rebound: string[];
-      }>(ENDPOINTS.restoreActivate, {
-        method: 'POST',
-        timeoutMs: 60_000,
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({
-          job_id: jobId,
-          restore_job_id: jobId,
-          approved: true,
-        }),
-      });
+      }>(ENDPOINTS.restoreActivate, token, {
+        job_id: jobId,
+        restore_job_id: jobId,
+        approved: true,
+      }, 60_000);
       if (res.status !== 'awaiting_host_readback') throw new Error('Restore activation has not been confirmed.');
       if (token !== sessionToken.current) return;
       setRestoreMsg({
@@ -1141,7 +1044,6 @@ export default function App() {
       setGeneratedRecovery(null);
       setBackupRecoveryCode('');
       setRestoreRecoveryCode('');
-      setRestored(true);
       setRestoreSummary({
         files: res.files_restored,
         job_id: jobId,
@@ -1186,7 +1088,7 @@ export default function App() {
     try {
       await checkRuntime();
       const file = await request<SnapshotFile>(ENDPOINTS.backupDownload(selectedBackupForDownload || backups[0].backup_id), {
-        headers: { Authorization: `Bearer ${session.token}` },
+        ...auth(session.token),
         timeoutMs: 60_000,
       });
       await checkRuntime();
@@ -1205,17 +1107,9 @@ export default function App() {
     if (!file || operationLock.current) return;
     operationLock.current = true;
     setExportBusy(true);
-    cancelRestoreJobRead();
-    setStagedRestore(null);
-    setRestored(false);
-    setRestoreSummary(null);
-    if (restoreJobDetail?.status === 'staged') {
-      setSelectedRestoreJobId('');
-      setRestoreJobDetail(null);
-    }
+    resetRestoreSelection();
     setImportedSnapshot(null);
     setRestoreError('');
-    setRestoreMsg('');
     try {
       if (file.size > 24 * 1024 * 1024) throw new Error('Snapshot exceeds 24 MB.');
       const snapshot = await validateSnapshot(JSON.parse(await file.text()));
@@ -1314,13 +1208,9 @@ export default function App() {
     try {
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
-      const project = await request<AuthorizedProject>('/api/workspaces/authorize', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${session.token}` },
-        body: JSON.stringify({
-          project_path: projectPath.trim(),
-          ...(sharing ? { share_with: shareWith.trim() } : {}),
-        }),
+      const project = await post<AuthorizedProject>('/api/workspaces/authorize', session.token, {
+        project_path: projectPath.trim(),
+        ...(sharing ? { share_with: shareWith.trim() } : {}),
       });
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
@@ -1346,11 +1236,7 @@ export default function App() {
     invalidateBinding();
     try {
       await checkRuntime();
-      const revoked = await request<{ status: string; project_path: string }>(ENDPOINTS.revokeWorkspace, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ project_path: path, confirm: true }),
-      });
+      const revoked = await post<{ status: string; project_path: string }>(ENDPOINTS.revokeWorkspace, token, { project_path: path, confirm: true });
       if (token !== sessionToken.current) return;
       if (revoked.project_path !== path || !['revoked', 'already_revoked'].includes(revoked.status)) {
         throw new Error('Cannot confirm the collection status for this workspace.');
@@ -1381,7 +1267,7 @@ export default function App() {
       if (version !== bindingVersion.current) return;
       const plan = await request<NonNullable<typeof bindingPlan>>(ENDPOINTS.planTool, {
         method: 'POST',
-        ...(session?.token ? { headers: { Authorization: `Bearer ${session.token}` } } : {}),
+        ...(session?.token ? auth(session.token) : {}),
         body: JSON.stringify({
           tool_id: selectedTool,
           project_path: projectPath.trim(),
@@ -1413,11 +1299,7 @@ export default function App() {
     try {
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
-      const receipt = await request<NonNullable<typeof bindingReceipt>>(ENDPOINTS.applyTool, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ plan_hash }),
-      });
+      const receipt = await post<NonNullable<typeof bindingReceipt>>(ENDPOINTS.applyTool, token, { plan_hash });
       await checkRuntime();
       if (token !== sessionToken.current) return;
       setBindingReceipt({ ...receipt, project_path, tool_id });
@@ -2186,16 +2068,8 @@ export default function App() {
                         value={stagedSavedBackup?.backup_id || selectedBackupForRestore || restoreBackupIds[0]}
                         disabled={walletOperationBusy}
                         onChange={event => {
-                          cancelRestoreJobRead();
+                          resetRestoreSelection();
                           setSelectedBackupForRestore(event.target.value);
-                          setStagedRestore(null);
-                          setRestored(false);
-                          setRestoreSummary(null);
-                          if (restoreJobDetail?.status === 'staged') {
-                            setSelectedRestoreJobId('');
-                            setRestoreJobDetail(null);
-                          }
-                          setRestoreMsg('');
                         }}
                       >
                         {restoreBackupIds.map(id => <option key={id} value={id}>{id}</option>)}
@@ -2226,16 +2100,8 @@ export default function App() {
                       disabled={walletOperationBusy}
                       placeholder={t('Enter the recovery code you stored separately')}
                       onChange={event => {
-                        cancelRestoreJobRead();
+                        resetRestoreSelection();
                         setRestoreRecoveryCode(event.target.value);
-                        setStagedRestore(null);
-                        setRestored(false);
-                        setRestoreSummary(null);
-                        if (restoreJobDetail?.status === 'staged') {
-                          setSelectedRestoreJobId('');
-                          setRestoreJobDetail(null);
-                        }
-                        setRestoreMsg('');
                       }}
                     />
                   </article>
@@ -2336,7 +2202,6 @@ export default function App() {
                           cancelRestoreJobRead();
                           setRestoreJobDetail(null);
                           setStagedRestore(null);
-                          setRestored(false);
                           setRestoreSummary(null);
                         }
                       }}

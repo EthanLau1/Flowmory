@@ -7,14 +7,12 @@ import importlib.util
 import json
 import uuid
 from dataclasses import asdict
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Mapping
 
-from flowmory import behavior_contract, capabilities, context, dedup, inbox
+from flowmory import behavior_contract, context_delivery
 from flowmory.capability_proof import coverage_for_tool
 from flowmory.cycle_receipt import load_last_attempt, load_latest
-from flowmory.events import make_event, validate_event
 from flowmory.memory_compiler import (
     Candidate,
     analyze_pending,
@@ -27,6 +25,7 @@ from flowmory.harvest import canonical_data_root
 from flowmory.project_id import ensure_project_id, resolve_project_root
 from flowmory.runtime_lock import runtime_locked, runtime_read_locked
 from flowmory.tool_registry import ToolRegistry
+from flowmory.state_io import now_iso
 
 
 def _sha256(path: Path) -> str:
@@ -48,15 +47,17 @@ def _safe_root_path(root: Path, value: str) -> Path | None:
     return resolved
 
 
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
-
-
 def _collector_importable(module: str) -> bool:
     try:
         return importlib.util.find_spec(module) is not None
     except (ImportError, ModuleNotFoundError, ValueError):
         return False
+
+
+def _module_status(modules: tuple[str, ...]) -> str:
+    if not modules:
+        return "not_applicable"
+    return "ready" if all(map(_collector_importable, modules)) else "missing"
 
 
 @runtime_locked
@@ -74,6 +75,9 @@ def record_event(
     observation receipt are applied regardless of the transport.
     """
 
+    from flowmory import capabilities, dedup, inbox
+    from flowmory.events import make_event, validate_event
+
     root = canonical_data_root(root)
     incoming = dict(event)
     definition = ToolRegistry.load(root).resolve(str(incoming.get("tool") or "shell"))
@@ -88,10 +92,6 @@ def record_event(
         "risks",
         "files_touched",
         "tags",
-    ):
-        if incoming.get(key) is None:
-            incoming.pop(key, None)
-    for key in (
         "tool_version",
         "session_id",
         "task_id",
@@ -121,7 +121,7 @@ def record_event(
         importance=str(incoming.get("importance") or "project"),
         privacy=str(incoming.get("privacy") or "sanitized"),
         task=(str(incoming["task"]) if incoming.get("task") is not None else None),
-        timestamp=str(incoming.get("timestamp") or _now_iso()),
+        timestamp=str(incoming.get("timestamp") or now_iso()),
         event_id=str(incoming.get("event_id") or uuid.uuid4()),
     )
     for key, value in defaults.items():
@@ -200,14 +200,13 @@ def context_for_tool(
     acknowledged: dict | None = None,
     delivery_overhead: int = 0,
     task_id: str | None = None,
-) -> tuple[context.ContextReport, None]:
+) -> tuple[context_delivery.ContextReport, None]:
     """Read one scoped publication without recording a consumer receipt."""
 
     root = canonical_data_root(root)
     canonical_project = resolve_project_root(project_path) if project_path else None
     definition = ToolRegistry.load(root).resolve(tool)
     tool = definition.tool_id if definition else tool
-    from flowmory import context_delivery
     report = context_delivery.build(
         root,
         tool=tool,
@@ -437,22 +436,8 @@ def list_tools(root: Path, *, home: Path | None = None) -> list[dict[str, Any]]:
     host_probes = {} if isolated else registry.host_probe()
     rows: list[dict[str, Any]] = []
     for definition in registry.all():
-        has_collectors = bool(definition.collector_modules)
-        collector_importable = (
-            has_collectors
-            and all(
-                _collector_importable(module)
-                for module in definition.collector_modules
-            )
-        )
-        has_observers = bool(definition.observer_modules)
-        observer_importable = (
-            has_observers
-            and all(
-                _collector_importable(module)
-                for module in definition.observer_modules
-            )
-        )
+        collector_status = _module_status(definition.collector_modules)
+        observer_status = _module_status(definition.observer_modules)
         coverage = coverage_for_tool(
             root,
             tool=definition.tool_id,
@@ -471,22 +456,10 @@ def list_tools(root: Path, *, home: Path | None = None) -> list[dict[str, Any]]:
                 "proof_integrations": list(definition.proof_integrations),
                 "collector_modules": list(definition.collector_modules),
                 "observer_modules": list(definition.observer_modules),
-                "collector_importable": collector_importable,
-                "observer_importable": observer_importable,
-                "collector_status": (
-                    "ready"
-                    if collector_importable
-                    else "missing"
-                    if has_collectors
-                    else "not_applicable"
-                ),
-                "observer_status": (
-                    "ready"
-                    if observer_importable
-                    else "missing"
-                    if has_observers
-                    else "not_applicable"
-                ),
+                "collector_importable": collector_status == "ready",
+                "observer_importable": observer_status == "ready",
+                "collector_status": collector_status,
+                "observer_status": observer_status,
                 "discovered": discovered.get(definition.tool_id, False),
                 "configured": discovered.get(definition.tool_id, False),
                 "host_probe": host_probes.get(definition.tool_id, {}),

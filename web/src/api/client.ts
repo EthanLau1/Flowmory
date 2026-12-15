@@ -53,6 +53,14 @@ function setDegraded(v: boolean) {
   listeners.forEach((fn) => fn(v));
 }
 
+export function auth(token: string) {
+  return { headers: { Authorization: `Bearer ${token}` } };
+}
+
+export function post<T>(path: string, token: string, body: unknown, timeoutMs?: number) {
+  return request<T>(path, { method: 'POST', ...auth(token), body: JSON.stringify(body), timeoutMs });
+}
+
 export async function request<T>(
   path: string,
   init: RequestInit & { timeoutMs?: number } = {},

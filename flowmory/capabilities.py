@@ -9,7 +9,6 @@ from the two modules.
 from __future__ import annotations
 
 import json
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
@@ -50,14 +49,6 @@ TOOL_TARGETS: dict[str, tuple[str, ...]] = {
     d.tool_id: d.discovery_paths
     for d in default_registry().all()
 }
-
-
-def _path(root: Path) -> Path:
-    return root / "state" / "capability-receipts.json"
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 def _tool_targets(
@@ -227,20 +218,6 @@ def summary(
             "useful_memory_status": installed[tool]["useful_memory_status"],
         }
     return out
-
-
-def _is_fresh_native(receipt: Any, expected_project_id: str | None) -> bool:
-    if not isinstance(receipt, dict) or receipt.get("status") != "verified":
-        return False
-    if not is_proof_source(receipt.get("source", "")):
-        return False
-    if expected_project_id and receipt.get("project_id") != expected_project_id:
-        return False
-    try:
-        recorded = datetime.fromisoformat(str(receipt["recorded_at"]).replace("Z", "+00:00"))
-    except (KeyError, TypeError, ValueError):
-        return False
-    return recorded >= datetime.now(timezone.utc) - timedelta(days=14)
 
 
 def probe(

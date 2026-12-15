@@ -184,7 +184,8 @@ fi
 
 # 3. Sanity check: import must not bring iCloud on sys.path.
 echo ">> import probe"
-PROBE_JSON="$("$STAGING_DIR/venv/bin/python" -I -c '
+probe_runtime() {
+  "$1" -I -c '
 import json, flowmory, sys
 import flowmory.cli, cryptography, keyring
 from importlib.resources import files
@@ -201,7 +202,9 @@ print(json.dumps({
     "web": str(web),
     "backup_roundtrip": True,
 }))
-')"
+'
+}
+PROBE_JSON="$(probe_runtime "$STAGING_DIR/venv/bin/python")"
 if echo "$PROBE_JSON" | grep -q "Mobile Documents"; then
   echo "ERROR: runtime still imports iCloud: $PROBE_JSON" >&2
   exit 4
@@ -226,24 +229,7 @@ echo ">> rebinding console scripts to final venv"
 # The pre-swap probe proves the staged environment; this probe proves the
 # retained environment and is the one recorded in the runtime manifest.
 echo ">> final import probe"
-PROBE_JSON="$("$APP_DIR/venv/bin/python" -I -c '
-import json, flowmory, sys
-import flowmory.cli, cryptography, keyring
-from importlib.resources import files
-from flowmory.backup import encrypt_bytes, decrypt_bytes
-web = files("flowmory.resources").joinpath("web")
-assert web.joinpath("index.html").is_file(), "wheel is missing the built frontend"
-assert web.joinpath("Flowmory-Recovery.html").is_file(), "wheel is missing offline recovery"
-assert any(p.name.endswith(".js") for p in web.joinpath("assets").iterdir()), "wheel is missing frontend JavaScript"
-key, sample = bytes(range(32)), b"flowmory-install-probe"
-assert decrypt_bytes(encrypt_bytes(sample, key), key) == sample
-print(json.dumps({
-    "module": flowmory.__file__,
-    "icloud_on_path": [p for p in sys.path if "Mobile Documents" in p],
-    "web": str(web),
-    "backup_roundtrip": True,
-}))
-')"
+PROBE_JSON="$(probe_runtime "$APP_DIR/venv/bin/python")"
 if echo "$PROBE_JSON" | grep -q "Mobile Documents"; then
   echo "ERROR: final runtime still imports iCloud: $PROBE_JSON" >&2
   exit 5

@@ -127,17 +127,6 @@ def record_claude(manifest: dict, native: dict, prompt: str) -> dict:
     return record
 
 
-def _context_targets(manifest: dict) -> tuple[Path, Path]:
-    project = Path(manifest["project_path"])
-    context_path = project / "FLOWMORY-CONTEXT.md"
-    instructions = project / "AGENTS.md"
-    for path in (instructions, context_path):
-        local_tools._safe_file(project, path)
-        if path.exists():
-            raise ValueError("Existing project instructions/context are preserved; use a fresh review run")
-    return instructions, context_path
-
-
 def _write_context(manifest: dict, preview: dict, packet: handoff.HandoffPacket,
                    *, provenance: dict | None = None) -> dict:
     """Retired: native configuration and host startup stay host-owned."""

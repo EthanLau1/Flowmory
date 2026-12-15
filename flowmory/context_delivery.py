@@ -13,10 +13,47 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from flowmory import project_id
 from flowmory.runtime_lock import runtime_read_locked
 
 DEFAULT_TOKEN_BUDGET = 4096
 HEADER = '# Flowmory Context\nAuxiliary evidence; native instructions remain authoritative.\n'
+
+
+@dataclass(frozen=True)
+class ContextReport:
+    tool: str
+    project_path: str | None
+    project_id: str | None
+    markdown: str
+    data: dict[str, Any]
+
+    @property
+    def ok(self) -> bool:
+        return self.data.get('delivery', {}).get('status') != 'blocked' and bool(self.markdown.strip())
+
+
+def _resolve_id_for_context(root: Path, project_path: str) -> str:
+    """Resolve the project id for context rendering.
+
+    A human-approved restore mapping is authoritative. Otherwise prefer the
+    cached id set during ingest; unseen paths use the git/local/adhoc resolver.
+    """
+
+    return project_id.resolve_bound_project(root, project_path).project_id
+
+
+def _discover_project_path(root: Path) -> str | None:
+    """Use cwd only when the hub already knows that path as a project."""
+
+    current = Path.cwd().resolve()
+    cache = project_id.load_project_map(root)
+    if project_id.approved_project_for_path(root, current) or str(current) in cache:
+        return str(current)
+    if (any(str(parent) in cache for parent in current.parents)
+            and str(project_id.resolve_project_root(current)) in cache):
+        return str(current)
+    return None
 
 
 def budget_for(root: Path, override: int | None = None) -> int:
@@ -133,7 +170,7 @@ def relocation_brief(project_id: str, path: str) -> bytes:
 def startup_brief(root: Path, project_path: str, task_id: str | None = None, *,
                   task_prompt: str | None = None, raise_on_unavailable: bool = False) -> str:
     """Build the host packet under its caller's bounded runtime read lock."""
-    from flowmory import collection, memory_federation as federation, project_id
+    from flowmory import collection, memory_federation as federation
     from flowmory.backup import _read_snapshot_file
     from flowmory.dual_docs import product_release_time, task_brief_terms
     from flowmory.unified_products import PublicationUnavailable, scoped_publication
@@ -219,13 +256,13 @@ def startup_brief(root: Path, project_path: str, task_id: str | None = None, *,
 def build(root: Path, *, tool: str, project_path: str | None, session_id: str | None = None,
           context_epoch: str = 'initial', layer: str = 'project', question: str | None = None,
           token_budget: int | None = None, acknowledged: dict | None = None,
-          limit: int = 6, delivery_overhead: int = 0, task_id: str | None = None):
+          limit: int = 6, delivery_overhead: int = 0, task_id: str | None = None) -> ContextReport:
     """Compatibility adapter over the single committed product authority.
 
     Legacy layers no longer compose wiki, handoff, raw evidence or native rules.
     Explicit source inspection belongs to its separate diagnostic APIs.
     """
-    from flowmory import context, unified_products
+    from flowmory import unified_products
 
     if layer not in {'rules', 'project', 'evidence'}:
         raise ValueError('layer must be rules, project or evidence')
@@ -233,11 +270,10 @@ def build(root: Path, *, tool: str, project_path: str | None, session_id: str | 
         raise ValueError('evidence layer requires a question')
     from flowmory.harvest import canonical_data_root
     root = canonical_data_root(root)
-    project_path = project_path or context._discover_project_path(root)
-    resolved = context._resolve_id_for_context(root, project_path) if project_path else None
+    project_path = project_path or _discover_project_path(root)
+    resolved = _resolve_id_for_context(root, project_path) if project_path else None
     workspace = None
     if project_path:
-        from flowmory import project_id
         target = Path(project_path).expanduser().resolve()
         bindings = unified_products._workspace_bindings(root)
         if project_id.approved_project_for_path(root, target) == resolved and target.is_dir():
@@ -259,4 +295,4 @@ def build(root: Path, *, tool: str, project_path: str | None, session_id: str | 
             'unified_memory': {'release_id': result.get('release_id')},
             'tool': tool, 'project_path': project_path, 'project_id': resolved,
             'scope': 'project' if resolved else 'global-only'}
-    return context.ContextReport(tool, project_path, resolved, result['markdown'], data)
+    return ContextReport(tool, project_path, resolved, result['markdown'], data)

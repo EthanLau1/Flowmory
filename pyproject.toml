@@ -57,6 +57,7 @@ exclude = [
 # Keep the host companion in the self-contained runtime wheel.  It is an
 # extension resource, not an importable Python package.
 "integrations/ide-companion" = "flowmory/resources/ide-companion"
+"integrations/opencode/flowmory.ts" = "flowmory/resources/opencode/flowmory.ts"
 # Build with npm --prefix web run build before producing a complete application wheel.
 "web/dist" = "flowmory/resources/web"
 

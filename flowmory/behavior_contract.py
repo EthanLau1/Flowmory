@@ -11,12 +11,13 @@ import hashlib
 import json
 import os
 import re
-import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
+
+from flowmory.state_io import atomic_write_json
 
 
 CONTRACT_PATH = Path("GLOBAL.md")
@@ -142,7 +143,6 @@ def write_snapshot(root: Path, source_path: Path) -> Path:
     if contract.status != "verified":
         raise FileNotFoundError(source_path)
     target = root / SNAPSHOT_PATH
-    target.parent.mkdir(parents=True, exist_ok=True)
     payload = {
         "schema_version": 1,
         "source_path": contract.path,
@@ -151,17 +151,7 @@ def write_snapshot(root: Path, source_path: Path) -> Path:
         "text": contract.text,
         "captured_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
     }
-    fd, temporary = tempfile.mkstemp(prefix=".behavior.", dir=str(target.parent))
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(json.dumps(payload, ensure_ascii=False, indent=2) + "\n")
-        os.replace(temporary, target)
-    except Exception:
-        try:
-            os.unlink(temporary)
-        except OSError:
-            pass
-        raise
+    atomic_write_json(target, payload)
     return target
 
 

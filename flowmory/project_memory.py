@@ -297,20 +297,6 @@ class ProjectMemoryEntry:
         return f"{head}\n  ↳ {provenance}"
 
 
-def _split_section(body: str, section_name: str) -> tuple[str, str, str]:
-    pattern = re.compile(rf"^## {re.escape(section_name)}\s*$", re.MULTILINE)
-    matches = list(pattern.finditer(body))
-    if not matches:
-        return body, "", ""
-    start = matches[0].end()
-    next_match = pattern.search(body, start)
-    end = next_match.start() if next_match else len(body)
-    before = body[: matches[0].start()]
-    section = body[start:end].rstrip()
-    after = body[end:]
-    return before, section, after
-
-
 @dataclass(frozen=True)
 class ProjectMemory:
     project_id: str

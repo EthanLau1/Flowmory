@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import json
 import re
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from flowmory import dedup, project_id, project_memory
-from flowmory import behavior_contract
+from flowmory import behavior_contract, context_delivery, dedup, project_memory
+from flowmory.context_delivery import ContextReport, _discover_project_path, _resolve_id_for_context
 from flowmory.handoff import load_active
 from flowmory.memory_compiler import load_accepted_analysis_candidates, load_analysis_suggestions
 from flowmory.memory_federation import load_published_memory
@@ -34,19 +34,6 @@ CONTEXT_LIMITS = {
 }
 MAX_CONTEXT_CHARS = 12_000
 _BLOCKED_GLOBAL_TAGS = {"lifecycle", "session", "adapter", "workflow_observation"}
-
-
-@dataclass(frozen=True)
-class ContextReport:
-    tool: str
-    project_path: str | None
-    project_id: str | None
-    markdown: str
-    data: dict[str, Any]
-
-    @property
-    def ok(self) -> bool:
-        return self.data.get('delivery', {}).get('status') != 'blocked' and bool(self.markdown.strip())
 
 
 def _parse_iso(value: str | None) -> datetime | None:
@@ -276,34 +263,6 @@ def _unique_lines(lines: list[str], limit: int, *, diverse_tools: bool = False) 
     return result
 
 
-def _open_questions_for(project_text: str) -> list[str]:
-    sections = _read_sections(project_text)
-    return [line for line in sections.get("open_questions", []) if line.startswith("- ")]
-
-
-def _resolve_id_for_context(root: Path, project_path: str) -> str:
-    """Resolve the project id for context rendering.
-
-    A human-approved restore mapping is authoritative. Otherwise prefer the
-    cached id set during ingest; unseen paths use the git/local/adhoc resolver.
-    """
-
-    return project_id.resolve_bound_project(root, project_path).project_id
-
-
-def _discover_project_path(root: Path) -> str | None:
-    """Use cwd only when the hub already knows that path as a project."""
-
-    current = Path.cwd().resolve()
-    cache = project_id.load_project_map(root)
-    if project_id.approved_project_for_path(root, current) or str(current) in cache:
-        return str(current)
-    if (any(str(parent) in cache for parent in current.parents)
-            and str(project_id.resolve_project_root(current)) in cache):
-        return str(current)
-    return None
-
-
 def _record_time(record: dict[str, Any]) -> datetime:
     timestamps = [item.get("timestamp") for item in record.get("source_records", [])
                   if isinstance(item, dict)]
@@ -393,8 +352,6 @@ def _task_block(root: Path, record: dict[str, Any]) -> str:
 def build(root: Path, *, tool: str, project_path: str | None,
           format: str = "markdown", limit: int = 6) -> ContextReport:
     """Read the committed product; source inspection is explicitly separate."""
-    from flowmory import context_delivery
-
     if format not in {'markdown', 'json'}:
         raise ValueError('format must be markdown or json')
     report = context_delivery.build(root, tool=tool, project_path=project_path, limit=limit)

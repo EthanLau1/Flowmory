@@ -1,39 +1,8 @@
-"""codebase-memory integration for flowmory.
+"""Read an existing project graph through the optional codebase-memory CLI.
 
-Wraps the ``codebase-memory-mcp`` CLI (DeusData/codebase-memory-mcp) so the
-wiki can answer code-structure questions across any project directory the
-user points it at. This is a thin shell-out layer with no extra runtime
-dependencies — ``codebase-memory-mcp`` itself must be installed on PATH.
-
-Install (one-time, on the user's machine):
-    # macOS arm64 (Apple Silicon)
-    curl -sSL -o /tmp/cbmem.tar.gz \\
-      https://github.com/DeusData/codebase-memory-mcp/releases/download/v0.8.1/codebase-memory-mcp-darwin-arm64.tar.gz
-    tar -xzf /tmp/cbmem.tar.gz -C ~/bin/
-    rm /tmp/cbmem.tar.gz
-    ln -sf ~/bin/codebase-memory-mcp ~/bin/cbmem
-    chmod +x ~/bin/codebase-memory-mcp
-
-    # Verify
-    cbmem --version
-
-Binary CLI contract (verified by inspecting the binary):
-    Usage: codebase-memory-mcp cli [--progress] [--json] <tool_name> [json_args]
-
-Where ``<tool_name>`` is one of:
-    index_status, index_repository, search_graph, search_code,
-    trace_path, get_architecture, detect_changes, dead_code, ...
-
-The ``[json_args]`` is a JSON-encoded object passed as a single argv.
-
-Usage from the wiki:
-    flowmory cbmem doctor
-    flowmory cbmem index <project-dir>
-    flowmory cbmem search <project-dir> <symbol>
-    flowmory cbmem architecture <project-dir>
-    flowmory cbmem trace <project-dir> <symbol>
-    flowmory cbmem dead <project-dir>
-    flowmory cbmem graph <project-dir>
+Use ``flowmory cbmem doctor`` to check tool availability and
+``flowmory cbmem index-status <project-dir>`` to inspect an index.
+The legacy indexing entry remains disabled.
 """
 
 from __future__ import annotations
@@ -137,6 +106,10 @@ def _run(
         cmd = (*cmd, "--json")
     cmd = (*cmd, tool, payload)
 
+    return _run_command(cmd, timeout=timeout, cwd=cwd)
+
+
+def _run_command(cmd: tuple[str, ...], *, timeout: float, cwd: Path | None = None) -> CbmemResult:
     try:
         proc = subprocess.run(  # noqa: S603 — controlled binary, controlled args
             cmd,
@@ -147,7 +120,7 @@ def _run(
             check=False,
         )
     except FileNotFoundError as exc:
-        raise CbmemNotFoundError(f"Binary {binary!r} disappeared mid-run") from exc
+        raise CbmemNotFoundError(f"Binary {cmd[0]!r} disappeared mid-run") from exc
     except subprocess.TimeoutExpired as exc:
         def _as_str(value: object) -> str:
             if value is None:
@@ -177,31 +150,7 @@ def doctor(*, timeout: float = 15.0) -> CbmemResult:
     """Check binary health without requiring an indexed project."""
     binary = resolve_binary()
     cmd = (binary, "--version")
-    try:
-        proc = subprocess.run(  # noqa: S603 — controlled binary, controlled args
-            cmd,
-            capture_output=True,
-            text=True,
-            timeout=timeout,
-            check=False,
-        )
-    except FileNotFoundError as exc:
-        raise CbmemNotFoundError(f"Binary {binary!r} disappeared mid-run") from exc
-    except subprocess.TimeoutExpired as exc:
-        return CbmemResult(
-            ok=False,
-            command=cmd,
-            returncode=124,
-            stdout=exc.stdout or "",
-            stderr=(exc.stderr or "") + f"\n[cbmem] timeout after {timeout}s",
-        )
-    return CbmemResult(
-        ok=proc.returncode == 0,
-        command=cmd,
-        returncode=proc.returncode,
-        stdout=proc.stdout,
-        stderr=proc.stderr,
-    )
+    return _run_command(cmd, timeout=timeout)
 
 
 def index_project(

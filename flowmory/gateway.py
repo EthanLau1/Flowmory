@@ -29,12 +29,15 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
-DEFAULT_HOST = "127.0.0.1"
-DEFAULT_PORT = 8766
+from flowmory import (
+    DEFAULT_GATEWAY_HOST as DEFAULT_HOST,
+    DEFAULT_GATEWAY_PORT as DEFAULT_PORT,
+    MAX_BACKUP_BYTES,
+    MAX_BACKUP_FILES,
+    MAX_EXPANDED_BACKUP_BYTES,
+)
+
 MAX_BODY_BYTES = 16 * 1024
-MAX_BACKUP_BYTES = 16 * 1024 * 1024
-MAX_EXPANDED_BACKUP_BYTES = 128 * 1024 * 1024
-MAX_BACKUP_FILES = 19999  # Offline recovery permits 20,000 entries including the manifest.
 MAX_BACKUP_ENTRIES = MAX_BACKUP_FILES + 1
 ALLOWED_UI_PORTS = {5173, 4173, DEFAULT_PORT}
 _WEB3_AUTHORIZE_UPLOAD_PATH = "/api/web3-backup/authorize-upload"
@@ -974,65 +977,34 @@ def _dispatch_unlocked(
                     "allowed_targets": list(project_sync.ALLOWED_TARGETS),
                     "default_targets": list(project_sync.DEFAULT_TARGETS),
                 }
-            if method == "POST" and path == "/api/project-sync/preview":
-                if not isinstance(body, dict) or not isinstance(body.get("project_path"), str):
-                    raise ValueError("project_path must be a string")
-                raw_targets = body.get("targets")
-                targets = tuple(raw_targets) if isinstance(raw_targets, list) else project_sync.DEFAULT_TARGETS
-                plan = project_sync.plan_project_sync(
-                    root,
-                    Path(body["project_path"]),
-                    targets=targets,
-                    issue_ticket=True,
-                    session_key=session_key,
+            previews = {
+                "/api/project-sync/preview": project_sync.plan_project_sync,
+                "/api/project-sync/remove/preview": project_sync.plan_remove_project_sync,
+            }
+            confirmations = {
+                "/api/project-sync/confirm": project_sync.apply_project_sync,
+                "/api/project-sync/remove/confirm": project_sync.remove_project_sync,
+            }
+            if method != "POST" or (path not in previews and path not in confirmations):
+                raise KeyError(path)
+            if not isinstance(body, dict) or not isinstance(body.get("project_path"), str):
+                raise ValueError("project_path must be a string")
+            raw_targets = body.get("targets")
+            targets = tuple(raw_targets) if isinstance(raw_targets, list) else project_sync.DEFAULT_TARGETS
+            project = Path(body["project_path"])
+            if path in previews:
+                plan = previews[path](
+                    root, project, targets=targets, issue_ticket=True, session_key=session_key,
                 )
                 return project_sync.sanitize_plan_for_web(plan)
-            if method == "POST" and path == "/api/project-sync/confirm":
-                if not isinstance(body, dict) or not isinstance(body.get("project_path"), str):
-                    raise ValueError("project_path must be a string")
-                plan_hash = body.get("plan_hash")
-                if not isinstance(plan_hash, str) or not plan_hash.strip():
-                    raise ValueError("plan_hash confirmation ticket is required")
-                raw_targets = body.get("targets")
-                targets = tuple(raw_targets) if isinstance(raw_targets, list) else project_sync.DEFAULT_TARGETS
-                return project_sync.apply_project_sync(
-                    root,
-                    Path(body["project_path"]),
-                    targets=targets,
-                    plan_hash=plan_hash.strip(),
-                    require_ticket=True,
-                    session_key=session_key,
-                )
-            if method == "POST" and path == "/api/project-sync/remove/preview":
-                if not isinstance(body, dict) or not isinstance(body.get("project_path"), str):
-                    raise ValueError("project_path must be a string")
-                raw_targets = body.get("targets")
-                targets = tuple(raw_targets) if isinstance(raw_targets, list) else project_sync.DEFAULT_TARGETS
-                plan = project_sync.plan_remove_project_sync(
-                    root,
-                    Path(body["project_path"]),
-                    targets=targets,
-                    issue_ticket=True,
-                    session_key=session_key,
-                )
-                return project_sync.sanitize_plan_for_web(plan)
-            if method == "POST" and path == "/api/project-sync/remove/confirm":
-                if not isinstance(body, dict) or not isinstance(body.get("project_path"), str):
-                    raise ValueError("project_path must be a string")
-                plan_hash = body.get("plan_hash")
-                if not isinstance(plan_hash, str) or not plan_hash.strip():
-                    raise ValueError("plan_hash confirmation ticket is required")
-                raw_targets = body.get("targets")
-                targets = tuple(raw_targets) if isinstance(raw_targets, list) else project_sync.DEFAULT_TARGETS
-                return project_sync.remove_project_sync(
-                    root,
-                    Path(body["project_path"]),
-                    targets=targets,
-                    plan_hash=plan_hash.strip(),
-                    require_ticket=True,
-                    session_key=session_key,
-                )
-            raise KeyError(path)
+
+            plan_hash = body.get("plan_hash")
+            if not isinstance(plan_hash, str) or not plan_hash.strip():
+                raise ValueError("plan_hash confirmation ticket is required")
+            return confirmations[path](
+                root, project, targets=targets, plan_hash=plan_hash.strip(),
+                require_ticket=True, session_key=session_key,
+            )
         except PermissionError as exc:
             raise ApiError(HTTPStatus.FORBIDDEN, "E_FORBIDDEN", str(exc)) from exc
         except project_sync.SyncNeedsReviewError as exc:

@@ -572,9 +572,15 @@ const english: Record<string, string> = {
   "保险库已创建。请离线保存恢复码，再输入并验证。": "Vault created. Save the recovery code offline, then enter it to verify."
 };
 
+// Match the former first translation when several Chinese strings share an English label.
+const chinese = new Map<string, string>();
+for (const [zh, en] of Object.entries(english)) {
+  if (!chinese.has(en)) chinese.set(en, zh);
+}
+
 export function translate(text: string, language: Language): string {
   if (language === 'en') return english[text] ?? text;
-  return Object.entries(english).find(([, en]) => en === text)?.[0] ?? text;
+  return chinese.get(text) ?? text;
 }
 
 // Store both versions so asynchronous results also follow subsequent language changes.

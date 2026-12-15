@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { usePanelAction } from './usePanelAction';
 import {
   confirmRelocation,
   fetchRelocationStatus,
@@ -26,12 +27,10 @@ export default function RestoreRelocateWizard({
   const L = (zh: string, en: string) => (language === 'zh' ? zh : en);
   const [data, setData] = useState<RelocationStatusResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [busy, setBusy] = useState(false);
   const [paths, setPaths] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<RelocationPreviewResponse | null>(null);
-  const [error, setError] = useState<UiMessage>('');
+  const { contextVersion, busy, setBusy, error, setError, runAction } = usePanelAction();
   const [notice, setNotice] = useState<UiMessage>('');
-  const contextVersion = useRef(0);
 
   async function refresh() {
     if (!token || !restoreJobId) return;
@@ -66,46 +65,27 @@ export default function RestoreRelocateWizard({
     if (!token || !restoreJobId) return;
     const targetPath = target.trim();
     if (!targetPath) return;
-    const ctx = contextVersion.current;
-    setBusy(true);
-    setError('');
     setNotice('');
     setPreview(null);
-    try {
-      const res = await previewRelocation(token, {
-        restore_job_id: restoreJobId,
-        source_project_id: sourceProjectId,
-        target_path: targetPath,
-      });
-      if (ctx !== contextVersion.current) return;
-      setPreview(res);
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current) setBusy(false);
-    }
+    return runAction(() => previewRelocation(token, {
+      restore_job_id: restoreJobId,
+      source_project_id: sourceProjectId,
+      target_path: targetPath,
+    }), res => setPreview(res));
   }
 
   async function handleConfirm() {
     if (!token || !preview || preview.status !== 'ready' || !preview.plan_hash) return;
-    const ctx = contextVersion.current;
-    setBusy(true);
-    setError('');
-    try {
-      const res = await confirmRelocation(token, preview.plan_hash);
-      if (ctx !== contextVersion.current) return;
+    const planHash = preview.plan_hash;
+    return runAction(() => confirmRelocation(token, planHash), async (res, isCurrent) => {
       setPreview(null);
       setNotice({
         zh: `已完成目录重定位（${res.source_project_id} → ${res.target_path}）。本次未改动项目文件，可前往“项目与工具同步”按三步闸门同步。`,
         en: `Relocated ${res.source_project_id} to ${res.target_path}. No host project files were modified; open Projects & tool sync when ready to sync.`,
       });
       await refresh();
-      if (ctx === contextVersion.current) onRelocated?.();
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current) setBusy(false);
-    }
+      if (isCurrent()) onRelocated?.();
+    });
   }
 
   if (!token || !restoreJobId) return null;

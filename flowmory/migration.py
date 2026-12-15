@@ -73,10 +73,6 @@ def tree_hash(path: Path) -> str:
     return _sha256_bytes(("\n".join(rows) + "\n").encode())
 
 
-def _absolute(path: Path) -> Path:
-    return path.expanduser().absolute()
-
-
 def _under(path: Path, base: Path) -> bool:
     try:
         path.relative_to(base)

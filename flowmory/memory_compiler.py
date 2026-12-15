@@ -24,6 +24,7 @@ from typing import Any, Iterable, Literal
 
 from flowmory import lockfile
 from flowmory.privacy import SECRET_PATTERNS
+from flowmory.state_io import now_iso as _now
 
 ANALYSIS_DIR = Path("state/analysis/candidates")
 TRANSITIONS_DIR = Path("state/analysis/transitions")
@@ -292,10 +293,6 @@ class Candidate:
             analysis_parent_id=str(payload.get("analysis_parent_id") or ""),
             analysis_inputs=tuple(payload.get("analysis_inputs") or ()),
         )
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 def _candidate_path(root: Path, candidate_id: str) -> Path:
@@ -733,16 +730,6 @@ def cache_key_for(
     )
 
 
-def _read_cached(root: Path, *, key: str) -> dict[str, Any] | None:
-    path = _cache_path(root, key=key)
-    if not path.is_file():
-        return None
-    try:
-        return json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-
-
 def _write_cached(root: Path, *, key: str, payload: dict[str, Any]) -> None:
     path = _cache_path(root, key=key)
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -795,24 +782,6 @@ def _safe_json_strings(value: Any) -> Any:
     if isinstance(value, dict):
         return {key: _safe_json_strings(item) for key, item in value.items()}
     return value
-
-
-def _safe_prompt(prompt: str) -> str:
-    try:
-        payload = json.loads(prompt)
-    except ValueError:
-        return _redact_text(prompt, max_chars=len(prompt))
-    return json.dumps(_safe_json_strings(payload), ensure_ascii=False)
-
-
-def _safe_provider_result(payload: Any, config: AnalysisConfig) -> bool:
-    if not isinstance(payload, dict) or set(payload) - PROVIDER_RESULT_FIELDS:
-        return False
-    material = json.dumps(payload, ensure_ascii=False)
-    return not (
-        any(pattern.search(material) for _, pattern in SECRET_PATTERNS)
-        or (config.api_key and config.api_key in material)
-    )
 
 
 def sanitize_evidence(evidence: Iterable[dict[str, Any]], *, max_chars: int = 800) -> list[dict[str, Any]]:
@@ -1010,14 +979,6 @@ def reconcile_daily_budget(root: Path, *, reserved_tokens: int, actual_tokens: i
     payload["used_tokens"] = max(0, used - reserved_tokens + actual_tokens)
     payload["last_actual_tokens"] = actual_tokens
     path.write_text(json.dumps(payload, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-
-
-def _actual_usage_tokens(payload: dict[str, Any]) -> int | None:
-    usage = payload.get("usage")
-    if not isinstance(usage, dict):
-        return None
-    total = usage.get("total_tokens")
-    return total if isinstance(total, int) and total >= 0 else None
 
 
 def classify_with_codex_cli(
@@ -1344,21 +1305,6 @@ def _analysis_merge_request(
     return proxy, json.dumps(payload, ensure_ascii=False, sort_keys=True), rows, children
 
 
-def _fail_analysis_dependency(
-    root: Path, candidate: Candidate, report: dict[str, Any], coverage: dict[str, Any],
-    *, reason: str, action: str, evidence_hash: str,
-) -> None:
-    updated = replace(candidate, state="dead_letter")
-    record_transition(root, candidate.candidate_id, from_state=candidate.state,
-                      to_state="dead_letter", note=reason, evidence_hash=evidence_hash)
-    save_candidate(root, updated)
-    _dead_letter(root, updated, reason=reason)
-    coverage.update(complete=False, delivered_ids=[], dispatched=False, reason=reason, action=action)
-    report["coverage"][candidate.candidate_id] = coverage
-    report["dead_letter"].append(candidate.candidate_id)
-    report["errors"].append(f"{reason}:{candidate.candidate_id}")
-
-
 def _pending_priority(
     candidate: Candidate, events: dict[str, dict[str, Any]],
     config: AnalysisConfig, reference: datetime,
@@ -1396,20 +1342,6 @@ def _pending_priority(
             size if complete_small else 0, -newest, candidate.candidate_id)
 
 
-def _analyze_pending_unlocked(
-    root: Path,
-    *,
-    config: AnalysisConfig | None = None,
-    now: datetime | None = None,
-) -> dict[str, Any]:
-    """Read-only refusal for callers of the retired analysis scheduler."""
-
-    # Preserve historical candidates unchanged. Organization is rule-driven;
-    # neither a legacy config nor a directly supplied enabled config opts in.
-    return {"status": "disabled_by_policy", "analyzed": [], "deferred": [],
-            "dead_letter": [], "errors": []}
-
-
 def analyze_pending(
     root: Path,
     *,
@@ -1422,6 +1354,9 @@ def analyze_pending(
     # neither a legacy config nor a directly supplied enabled config opts in.
     return {"status": "disabled_by_policy", "analyzed": [], "deferred": [],
             "dead_letter": [], "errors": []}
+
+
+_analyze_pending_unlocked = analyze_pending
 
 
 __all__ = [

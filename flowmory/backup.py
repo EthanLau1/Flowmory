@@ -24,11 +24,13 @@ import tempfile
 import time
 from contextlib import contextmanager
 from collections.abc import Callable
-from datetime import datetime, timezone
+from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from flowmory import MAX_BACKUP_BYTES as _RESTORABLE_PACKAGE_LIMIT
 from flowmory.runtime_lock import runtime_locked
+from flowmory.state_io import now_iso as _now_iso
 
 SAFE_DIRS: tuple[str, ...] = ("wiki", "projects", "state", "raw")
 EXCLUDE_REL_PATHS: tuple[str, ...] = (
@@ -65,7 +67,6 @@ _BACKUP_PACKAGES = BACKUP_INDEX.parent / "backups"
 _BACKUP_ID = re.compile(r"bk_[0-9a-f]{16}")
 _SHA256 = re.compile(r"[0-9a-f]{64}")
 _BACKUP_INDEX_LIMIT = 32 * 1024 * 1024
-_RESTORABLE_PACKAGE_LIMIT = 16 * 1024 * 1024
 # Immutable protocol bytes preserve existing encrypted snapshot compatibility.
 # Product naming must not change key derivation or authenticated encryption data.
 DERIVATION_SALT: bytes = bytes.fromhex("6c6c6d2d776f726b6d656d2d6261636b75702d7631")
@@ -78,10 +79,6 @@ EXPORT_FORMAT = PRODUCT + "-format3-v1"
 # Local legacy restores have distinct limits from the smaller HTTP transport.
 LEGACY_RESTORE_MAX_ENTRIES = 250_000
 LEGACY_RESTORE_MAX_BYTES = 8 * 1024 * 1024 * 1024
-
-
-def _now_iso() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 def get_derivation_message(wallet: str) -> str:

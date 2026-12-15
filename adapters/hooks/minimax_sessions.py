@@ -8,13 +8,7 @@ import sqlite3
 from pathlib import Path
 
 from flowmory import lifecycle
-
-
-def _load_json(path: Path) -> object:
-    try:
-        return json.loads(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, json.JSONDecodeError):
-        return None
+from adapters.hooks._common import seen_session_events
 
 
 def _sessions(database: Path) -> tuple[dict[str, object], ...]:
@@ -81,12 +75,8 @@ def main() -> int:
     )
     args = parser.parse_args()
     root = Path(args.root).expanduser().resolve()
-    seen_path = root / "state" / "minimax-session-events.json"
-    payload = _load_json(seen_path)
-    seen = set(payload) if isinstance(payload, list) else set()
-    observe(root, Path(args.database).expanduser(), seen)
-    seen_path.parent.mkdir(parents=True, exist_ok=True)
-    seen_path.write_text(json.dumps(sorted(seen)), encoding="utf-8")
+    with seen_session_events(root, "minimax") as seen:
+        observe(root, Path(args.database).expanduser(), seen)
     return 0
 
 

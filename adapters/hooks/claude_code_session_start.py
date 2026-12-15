@@ -6,22 +6,15 @@ Missing identity or unavailable context yields empty JSON without writing.
 from __future__ import annotations
 
 import json
-import os
 import sys
-from pathlib import Path
 
-ROOT_HINT = Path(
-    os.environ.get("FLOWMORY_ROOT")
-    or str(Path.home() / "Library/Application Support/flowmory-runtime/flowmory")
-)
+from adapters.hooks._common import first_field, root_hint
+
+ROOT_HINT = root_hint()
 
 
 def _session_id(payload: dict) -> str | None:
-    for key in ("session_id", "sessionId"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
+    return first_field(payload, "session_id", "sessionId")
 
 
 def main() -> int:

@@ -16,9 +16,10 @@ import os
 import tempfile
 import uuid
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Literal
+
+from flowmory.state_io import atomic_write_json
 
 
 RECEIPTS_ROOT = Path("state/receipts/cycles")
@@ -26,10 +27,6 @@ LATEST_POINTER = Path("state/receipts/latest-cycle.json")
 LAST_ATTEMPT_POINTER = Path("state/receipts/last-attempt.json")
 
 CoreStatus = Literal["success", "success_with_warnings", "failed_core"]
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 @dataclass(frozen=True)
@@ -148,34 +145,14 @@ def write_cycle_receipt(receipt: CycleReceiptV2, root: Path) -> Path:
 
     pointer_relative = LATEST_POINTER if receipt.core_status == "success" else LAST_ATTEMPT_POINTER
     pointer = target_root / pointer_relative
-    pointer.parent.mkdir(parents=True, exist_ok=True)
-    fd, tmp = tempfile.mkstemp(
-        prefix=".latest-cycle.", suffix=".json", dir=str(pointer.parent)
-    )
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(
-                json.dumps(
-                    {
-                        "cycle_id": receipt.cycle_id,
-                        "core_status": receipt.core_status,
-                        "finished_at": receipt.finished_at,
-                        "path": str(_path_for(receipt)),
-                        "receipt_sha256": receipt_sha256,
-                        "pointer_kind": "last_success" if receipt.core_status == "success" else "last_attempt",
-                    },
-                    ensure_ascii=False,
-                    indent=2,
-                )
-                + "\n"
-            )
-        os.replace(tmp, pointer)
-    except Exception:
-        try:
-            os.unlink(tmp)
-        except OSError:
-            pass
-        raise
+    atomic_write_json(pointer, {
+        "cycle_id": receipt.cycle_id,
+        "core_status": receipt.core_status,
+        "finished_at": receipt.finished_at,
+        "path": str(_path_for(receipt)),
+        "receipt_sha256": receipt_sha256,
+        "pointer_kind": "last_success" if receipt.core_status == "success" else "last_attempt",
+    })
     return target
 
 

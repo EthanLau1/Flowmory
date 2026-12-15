@@ -122,43 +122,36 @@ def _existing_source_sha(page_path: Path) -> str:
     return ""
 
 
-def _append_index_row(index_path: Path, slug: str, summary: str, updated: str) -> None:
+def append_index_row(
+    index_path: Path, section: str, slug: str, summary: str, updated: str,
+) -> None:
     if not index_path.exists():
         return
     lines = index_path.read_text(encoding="utf-8").splitlines()
-    header = "## Summaries"
-    header_index = None
-    for i, line in enumerate(lines):
-        if line.strip() == header:
-            header_index = i
-            break
-    if header_index is None:
+    header = f"## {section}"
+    start = next((i + 1 for i, line in enumerate(lines) if line.strip() == header), None)
+    if start is None:
         return
+    end = next((i for i in range(start + 1, len(lines)) if lines[i].startswith("## ")), len(lines))
     row = f"| [[{slug}]] | {summary} | {updated} |"
-    section_start = header_index + 1
-    insert_at = len(lines)
-    for i in range(section_start, len(lines)):
-        if lines[i].startswith("## ") and i > section_start:
-            insert_at = i
-            break
-    if row in lines[section_start:insert_at]:
+    if row in lines[start:end]:
         return
-    table_insert = section_start
-    for i in range(section_start, insert_at):
+    # Summary pages target the first table. Query insights target the last.
+    insert_at = start
+    for i in range(start, end):
         if lines[i].strip().startswith("|") and "Updated" in lines[i]:
-            table_insert = i + 2
-            break
-    new_lines = lines[:table_insert] + [row] + lines[table_insert:]
-    index_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
+            insert_at = i + 2
+            if section == "Summaries":
+                break
+    lines.insert(insert_at, row)
+    index_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
-def _append_log_entry(log_path: Path, today: str, count: int) -> None:
-    entry = f"\n## [{today}] compile | raw-to-summary\nPages compiled: {count}\n"
+def append_log_entry(log_path: Path, entry: str) -> None:
     current = log_path.read_text(encoding="utf-8") if log_path.exists() else ""
     if current.endswith("\n") or not current:
-        log_path.write_text(current + entry.lstrip("\n"), encoding="utf-8")
-    else:
-        log_path.write_text(current + entry, encoding="utf-8")
+        entry = entry.lstrip("\n")
+    log_path.write_text(current + entry, encoding="utf-8")
 
 
 def _prune_operational_index_rows(index_path: Path) -> None:
@@ -201,8 +194,9 @@ def compile_raw_sources(root: Path) -> CompileReport:
                 _render_summary_page(raw_rel, sha, excerpt, today),
                 encoding="utf-8",
             )
-            _append_index_row(
+            append_index_row(
                 root / "wiki" / "index.md",
+                "Summaries",
                 slug,
                 f"Compiled from raw/{raw_rel}",
                 today,
@@ -218,7 +212,10 @@ def compile_raw_sources(root: Path) -> CompileReport:
 
     index_path = root / "wiki" / "index.md"
     _prune_operational_index_rows(index_path)
-    _append_log_entry(root / "wiki" / "log.md", today, len(compiled))
+    append_log_entry(
+        root / "wiki" / "log.md",
+        f"\n## [{today}] compile | raw-to-summary\nPages compiled: {len(compiled)}\n",
+    )
     return CompileReport(root=root, compiled=tuple(compiled))
 
 

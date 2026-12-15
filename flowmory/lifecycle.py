@@ -33,7 +33,7 @@ def _startup_context(root, tool, project_path, session_id, task_id=None):
     try:
         return build(root, tool=tool, project_path=project_path, session_id=session_id, layer='rules', task_id=task_id)
     except (OSError, ValueError):
-        from flowmory.context import ContextReport
+        from flowmory.context_delivery import ContextReport
         return ContextReport(tool, project_path, None, '', {
             'delivery': {'status': 'blocked', 'reason': 'context_rules_unavailable'},
             'unified_memory': {'release_id': None}})

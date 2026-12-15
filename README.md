@@ -15,6 +15,8 @@ the saved wording and see what happens when someone proposes a change.
   You need no AI account, editor integration or wallet.
 - **Evaluating the project?** [Check the evidence](#what-reviewers-can-verify)
   for human approval, cross-tool handoff and recovery.
+- **Reusing a workflow?** [See the deployment example](#reuse-a-workflow-at-the-right-stage).
+  Define when the steps apply and how to verify the result.
 - **Moving to another machine?** [Choose a backup or transfer](#choose-a-backup-or-transfer).
   A decision export includes private history. A workspace restore needs a full backup.
 
@@ -311,6 +313,10 @@ Flowmory uses local English and Chinese keyword matching to prioritize
 workflows for the current task. Project scope and required rules still apply.
 For Claude Code, preview and apply the optional per-prompt hook to refresh
 context as the task changes.
+
+For example, if the page loads but its primary link returns a 404, report
+`failed` and include the URL and HTTP status in the evidence. If you only
+previewed the workflow, leave the outcome unreported.
 
 A context read alone does not count as a successful run. To report an
 outcome, link a project event to the workflow with `workflow_claim_id`,

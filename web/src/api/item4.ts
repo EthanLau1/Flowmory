@@ -1,4 +1,4 @@
-import { request } from './client';
+import { auth, post, request } from './client';
 import { ENDPOINTS } from './endpoints';
 
 export interface AutoBackupPolicy {
@@ -66,10 +66,6 @@ export interface RelocationConfirmResponse {
   next_step: string;
 }
 
-function auth(token: string) {
-  return { headers: { Authorization: `Bearer ${token}` } };
-}
-
 export function fetchAutoBackupStatus(token: string) {
   return request<AutoBackupStatus>(ENDPOINTS.autoBackupStatus, auth(token));
 }
@@ -78,19 +74,11 @@ export function saveAutoBackupPolicy(
   token: string,
   policy: { enabled: boolean; interval_hours: number; retention_count: number },
 ) {
-  return request<{ policy: AutoBackupPolicy; status: AutoBackupStatus }>(ENDPOINTS.autoBackupPolicy, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify(policy),
-  });
+  return post<{ policy: AutoBackupPolicy; status: AutoBackupStatus }>(ENDPOINTS.autoBackupPolicy, token, policy);
 }
 
 export function runAutoBackupNow(token: string) {
-  return request<AutoBackupRunResult>(ENDPOINTS.autoBackupRun, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify({ force: true }),
-  });
+  return post<AutoBackupRunResult>(ENDPOINTS.autoBackupRun, token, { force: true });
 }
 
 export function fetchRelocationStatus(token: string, restoreJobId: string) {
@@ -101,17 +89,9 @@ export function previewRelocation(
   token: string,
   payload: { restore_job_id: string; source_project_id: string; target_path: string },
 ) {
-  return request<RelocationPreviewResponse>(ENDPOINTS.restoreRelocatePreview, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify(payload),
-  });
+  return post<RelocationPreviewResponse>(ENDPOINTS.restoreRelocatePreview, token, payload);
 }
 
 export function confirmRelocation(token: string, planHash: string) {
-  return request<RelocationConfirmResponse>(ENDPOINTS.restoreRelocateConfirm, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify({ plan_hash: planHash }),
-  });
+  return post<RelocationConfirmResponse>(ENDPOINTS.restoreRelocateConfirm, token, { plan_hash: planHash });
 }

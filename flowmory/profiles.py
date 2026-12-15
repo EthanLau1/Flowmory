@@ -99,6 +99,9 @@ def get_profile_spec(profile: str) -> ProfileSpec:
         raise ValueError(f"Unknown profile {profile!r}. Valid profiles: {valid}") from exc
 
 
+DEFAULT_SOURCE_TYPES = get_profile_spec(DEFAULT_PROFILE).source_focus
+
+
 def profile_choices() -> tuple[str, ...]:
     return tuple(sorted(PROFILE_SPECS))
 

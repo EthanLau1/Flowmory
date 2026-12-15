@@ -33,7 +33,7 @@ import os
 import sys
 from pathlib import Path
 
-from adapters.hooks._common import analysis_job, host_results
+from adapters.hooks._common import first_field, analysis_job, host_results
 
 ROOT_HINT = Path(
     os.environ.get("FLOWMORY_ROOT")
@@ -42,24 +42,11 @@ ROOT_HINT = Path(
 
 
 def _project_path(payload: dict) -> str | None:
-    for key in ("cwd", "project_path"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
+    path = first_field(payload, "cwd", "project_path")
     workspace = payload.get("workspace")
-    if isinstance(workspace, dict):
-        value = workspace.get("project_dir")
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
-
-
-def _session_id(payload: dict) -> str | None:
-    for key in ("session_id", "sessionId"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
+    if path or not isinstance(workspace, dict):
+        return path
+    return first_field(workspace, "project_dir")
 
 
 def _safe_load_stdin() -> dict:
@@ -69,39 +56,12 @@ def _safe_load_stdin() -> dict:
         return {}
 
 
-def _last_user_text(hook_input: dict) -> str:
-    """Best-effort: grab the last user message from the hook input."""
-
-    messages = hook_input.get("messages") or []
-    for entry in reversed(messages):
-        role = entry.get("role") or entry.get("type")
-        if role in {"user", "human"}:
-            content = entry.get("content")
-            if isinstance(content, str):
-                return content.strip()
-            if isinstance(content, list):
-                parts = []
-                for block in content:
-                    if isinstance(block, dict) and block.get("type") in {"text", "output_text"}:
-                        parts.append(str(block.get("text", "")))
-                return "\n".join(p for p in parts if p).strip()
-    transcript = hook_input.get("transcript")
-    if isinstance(transcript, list) and transcript:
-        tail = transcript[-1]
-        if isinstance(tail, dict):
-            msg = tail.get("message") or tail
-            content = msg.get("content") if isinstance(msg, dict) else None
-            if isinstance(content, str):
-                return content.strip()
-    return ""
-
-
 def main() -> int:
     if analysis_job():
         return 0
     hook_input = _safe_load_stdin()
     project_path = _project_path(hook_input)
-    session_id = _session_id(hook_input)
+    session_id = first_field(hook_input, "session_id", "sessionId")
     if not project_path or not session_id:
         return 0
     handoff_summary = host_results(hook_input, host="claude-code")

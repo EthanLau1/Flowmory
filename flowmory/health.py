@@ -16,7 +16,7 @@ from __future__ import annotations
 import json
 import os
 import subprocess
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass, replace
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -28,7 +28,7 @@ from flowmory.cycle_state import is_due, read_receipt
 from flowmory.cycle_receipt import load_last_attempt, load_latest
 from flowmory.eval import packaged_eval_suite
 from flowmory.loop_state import read_active, read_last
-from flowmory.harvest import DEFAULT_LAUNCHD_LABEL, LAUNCHD_LABEL_PREFIX
+from flowmory import DEFAULT_LAUNCHD_LABEL, LAUNCHD_LABEL_PREFIX
 
 
 STATUS_HEALTHY = "healthy"
@@ -67,6 +67,20 @@ class HealthSnapshot:
     tools: tuple[ToolSync, ...]
     inbox_counts: dict[str, int]
     capabilities_scope: str = "all_projects"
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "status": self.status,
+            "checked_at": self.checked_at,
+            "infrastructure": self.infrastructure,
+            "data_flow": self.data_flow,
+            "cycle": self.cycle,
+            "capabilities": self.capabilities,
+            "capabilities_scope": self.capabilities_scope,
+            "inbox_counts": self.inbox_counts,
+            "quality": self.quality,
+            "tools": [asdict(tool) for tool in self.tools],
+        }
 
     def render(self) -> str:
         lines = [f"# Flowmory Health — {self.status}", ""]
@@ -267,13 +281,6 @@ def _cbmem_state(root: Path) -> dict[str, Any]:
         "projects": len(payload.get("projects", {})) if isinstance(payload.get("projects"), dict) else 0,
         "checked_at": payload.get("checked_at"),
     }
-
-
-def _privacy_rejection_rate(inbox_counts: dict[str, int]) -> float:
-    total_seen = inbox_counts["processed"] + inbox_counts["rejected"] + inbox_counts["failed"]
-    if total_seen == 0:
-        return 0.0
-    return inbox_counts["rejected"] / total_seen
 
 
 def _rejection_breakdown(root: Path) -> dict[str, int]:
@@ -530,33 +537,12 @@ def collect(
     )
 
 
-def write_snapshot(snapshot: HealthSnapshot) -> Path:
-    target = snapshot.infrastructure.get("root_dir", Path(".")) / "state" / "health.json"
-    # Caller is responsible for passing root; we recover from the data
-    # field if present, otherwise fall back to current dir.
+def write_snapshot(snapshot: HealthSnapshot, *, root: Path | None = None) -> Path:
+    if root is None:
+        root = Path(snapshot.infrastructure.get("root_dir", "."))
+    target = root / "state" / "health.json"
     target.parent.mkdir(parents=True, exist_ok=True)
-    payload = {
-        "status": snapshot.status,
-        "checked_at": snapshot.checked_at,
-        "infrastructure": snapshot.infrastructure,
-        "data_flow": snapshot.data_flow,
-        "cycle": snapshot.cycle,
-        "capabilities": snapshot.capabilities,
-        "capabilities_scope": snapshot.capabilities_scope,
-        "inbox_counts": snapshot.inbox_counts,
-        "quality": snapshot.quality,
-        "tools": [
-            {
-                "tool": t.tool,
-                "last_event_at": t.last_event_at,
-                "last_event_type": t.last_event_type,
-                "last_project_id": t.last_project_id,
-                "event_count": t.event_count,
-            }
-            for t in snapshot.tools
-        ],
-    }
-    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    target.write_text(json.dumps(snapshot.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
     return target
 
 
@@ -587,46 +573,8 @@ def collect_and_write(
         audit_report=audit_report,
         cycle_override=cycle_override,
     )
-    health_path = root / "state" / "health.json"
-    payload = {
-        "status": snapshot.status,
-        "checked_at": snapshot.checked_at,
-        "infrastructure": snapshot.infrastructure,
-        "data_flow": snapshot.data_flow,
-        "cycle": snapshot.cycle,
-        "capabilities": snapshot.capabilities,
-        "capabilities_scope": snapshot.capabilities_scope,
-        "inbox_counts": snapshot.inbox_counts,
-        "quality": snapshot.quality,
-        "tools": [
-            {
-                "tool": t.tool,
-                "last_event_at": t.last_event_at,
-                "last_event_type": t.last_event_type,
-                "last_project_id": t.last_project_id,
-                "event_count": t.event_count,
-            }
-            for t in snapshot.tools
-        ],
-    }
-    health_path.parent.mkdir(parents=True, exist_ok=True)
-    health_path.write_text(
-        json.dumps(payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    # Also keep `infrastructure` aware of the root path for write_snapshot.
-    return HealthSnapshot(
-        status=snapshot.status,
-        checked_at=snapshot.checked_at,
-        infrastructure={**snapshot.infrastructure, "root_dir": str(root)},
-        data_flow=snapshot.data_flow,
-        cycle=snapshot.cycle,
-        capabilities=snapshot.capabilities,
-        quality=snapshot.quality,
-        tools=snapshot.tools,
-        inbox_counts=snapshot.inbox_counts,
-        capabilities_scope=snapshot.capabilities_scope,
-    )
+    write_snapshot(snapshot, root=root)
+    return replace(snapshot, infrastructure={**snapshot.infrastructure, "root_dir": str(root)})
 
 
 __all__ = [

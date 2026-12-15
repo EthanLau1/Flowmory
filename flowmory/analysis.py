@@ -93,6 +93,11 @@ def _parse_int(value: str) -> int:
         return 0
 
 
+def strip_frontmatter(text: str) -> str:
+    match = FRONTMATTER_RE.match(text)
+    return text[match.end():] if match else text
+
+
 def _parse_frontmatter(text: str) -> tuple[dict[str, str], str]:
     match = FRONTMATTER_RE.match(text)
     if not match:

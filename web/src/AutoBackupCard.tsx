@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
+import { usePanelAction } from './usePanelAction';
 import {
   fetchAutoBackupStatus,
   runAutoBackupNow,
@@ -20,10 +21,8 @@ export default function AutoBackupCard({ language, token, vaultReady, onBackupCr
   const [enabled, setEnabled] = useState(false);
   const [intervalHours, setIntervalHours] = useState(24);
   const [retentionCount, setRetentionCount] = useState(7);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<UiMessage>('');
+  const { contextVersion, busy, setBusy, error, setError, runAction } = usePanelAction();
   const [notice, setNotice] = useState<UiMessage>('');
-  const contextVersion = useRef(0);
 
   async function refresh(keepError = false) {
     if (!token) return;
@@ -53,38 +52,24 @@ export default function AutoBackupCard({ language, token, vaultReady, onBackupCr
 
   async function handleSave() {
     if (!token || !status) return;
-    const ctx = contextVersion.current;
-    setBusy(true);
-    setError('');
     setNotice('');
-    try {
-      const res = await saveAutoBackupPolicy(token, {
-        enabled,
-        interval_hours: intervalHours,
-        retention_count: retentionCount,
-      });
-      if (ctx !== contextVersion.current) return;
+    return runAction(() => saveAutoBackupPolicy(token, {
+      enabled,
+      interval_hours: intervalHours,
+      retention_count: retentionCount,
+    }), res => {
       setStatus(res.status);
       setNotice({
         zh: enabled ? '定时自动加密备份已开启并保存。' : '定时自动加密备份已关闭。',
         en: enabled ? 'Scheduled automatic encrypted backup enabled and saved.' : 'Scheduled automatic encrypted backup disabled.',
       });
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current) setBusy(false);
-    }
+    });
   }
 
   async function handleRunNow() {
     if (!token || !status) return;
-    const ctx = contextVersion.current;
-    setBusy(true);
-    setError('');
     setNotice('');
-    try {
-      const res = await runAutoBackupNow(token);
-      if (ctx !== contextVersion.current) return;
+    return runAction(() => runAutoBackupNow(token), async (res, isCurrent) => {
       if (res.status === 'succeeded') {
         setNotice({
           zh: `自动加密备份已完成（编号：${res.backup_id || '—'}）。`,
@@ -120,14 +105,10 @@ export default function AutoBackupCard({ language, token, vaultReady, onBackupCr
         setError({ zh: `自动备份未成功：${res.reason || res.status}`, en: `Scheduled backup did not complete: ${res.reason || res.status}` });
       }
       await refresh(true);
-      if (ctx === contextVersion.current && (res.status === 'succeeded' || res.pruned_backups?.length)) {
+      if (isCurrent() && (res.status === 'succeeded' || res.pruned_backups?.length)) {
         await onBackupCreated?.();
       }
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current) setBusy(false);
-    }
+    });
   }
 
   if (!token) return null;

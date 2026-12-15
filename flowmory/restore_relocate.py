@@ -20,7 +20,7 @@ import json
 import os
 import re
 import secrets
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -29,28 +29,10 @@ from flowmory.backup import _read_snapshot_file
 from flowmory.context_delivery import relocation_brief
 from flowmory.publication import _write_bytes
 from flowmory.runtime_lock import guard
+from flowmory.state_io import atomic_write_json, now_iso, now_utc
 
 RELOCATE_PLANS_DIR = Path("state/restore-relocate-plans")
 PLAN_TTL_SECONDS = 900
-
-
-def _now_utc() -> datetime:
-    return datetime.now(timezone.utc)
-
-
-def _now_iso() -> str:
-    return _now_utc().astimezone().isoformat(timespec="seconds")
-
-
-def _atomic_write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
-    try:
-        tmp.write_bytes((json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-        tmp.chmod(0o600)
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def _file_sha256(path: Path) -> str | None:
@@ -212,7 +194,7 @@ def plan_relocation(
         }
 
     approved_map_path = root / "state/approved-project-map.json"
-    now = _now_utc()
+    now = now_utc()
     expires_at = (now + timedelta(seconds=max(1, int(ttl_seconds)))).isoformat(timespec="seconds")
     ticket_body = {
         "schema_version": 1,
@@ -232,7 +214,7 @@ def plan_relocation(
         json.dumps(ticket_body, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
     record = {**ticket_body, "plan_hash": plan_hash}
-    _atomic_write_json(root / RELOCATE_PLANS_DIR / f"{plan_hash}.json", record)
+    atomic_write_json(root / RELOCATE_PLANS_DIR / f"{plan_hash}.json", record)
 
     return {
         "status": "ready",
@@ -268,7 +250,7 @@ def confirm_relocation(
         if ticket.get("status") != "pending":
             raise ValueError("Relocation confirmation ticket was already used; preview again")
         expires_at = datetime.fromisoformat(str(ticket.get("expires_at") or ""))
-        if _now_utc() > expires_at:
+        if now_utc() > expires_at:
             raise ValueError("Relocation confirmation ticket expired; preview again")
         if ticket.get("root") != str(root):
             raise ValueError("Relocation confirmation ticket does not match this workspace")
@@ -329,8 +311,8 @@ def confirm_relocation(
                 _write_bytes(root, brief_rel, initial_brief)
 
             ticket["status"] = "applied"
-            ticket["applied_at"] = _now_iso()
-            _atomic_write_json(ticket_path, ticket)
+            ticket["applied_at"] = now_iso()
+            atomic_write_json(ticket_path, ticket)
         except Exception:
             rollback_files = [
                 (approved_map_path, orig_amap),

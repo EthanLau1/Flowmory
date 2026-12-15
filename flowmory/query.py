@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 from pathlib import Path
 
-from flowmory.analysis import WikiAnalysis, WikiPage, analyze_wiki, collect_wiki_pages
+from flowmory.analysis import WikiAnalysis, WikiPage, analyze_wiki, collect_wiki_pages, strip_frontmatter
 
 
 @dataclass(frozen=True)
@@ -76,16 +76,8 @@ def _recall_plan(question: str) -> RecallPlan:
     return RecallPlan(dimensions=tuple(dict.fromkeys(dimensions)), checks=tuple(checks))
 
 
-def _strip_frontmatter(text: str) -> str:
-    if text.startswith("---"):
-        match = re.match(r"^---\n.*?\n---\n", text, re.DOTALL)
-        if match:
-            return text[match.end() :]
-    return text
-
-
 def _page_body(page: WikiPage) -> str:
-    return _strip_frontmatter(page.path.read_text(encoding="utf-8"))
+    return strip_frontmatter(page.path.read_text(encoding="utf-8"))
 
 
 def _page_excerpt(body: str, tokens: tuple[str, ...], limit: int = 2) -> str:
@@ -148,24 +140,22 @@ def _unique_slug_match(pages: tuple[WikiPage, ...], question: str) -> str | None
     return match
 
 
-def _score_page(page: WikiPage, body: str, tokens: tuple[str, ...], mode: str) -> tuple[int, list[str]]:
+def _score_page(page: WikiPage, body: str | None, tokens: tuple[str, ...], mode: str) -> tuple[int, list[str]]:
+    """A missing body selects the metadata prefilter, without frequency or age weighting."""
     if not tokens:
         return 0, []
 
-    mode_bias = {
-        "quick": 1,
-        "deep": 2,
-        "thesis": 2,
-        "list": 1,
-    }.get(mode, 1)
+    mode_bias = 2 if mode in {"deep", "thesis"} else 1
+    include_body = body is not None and mode != "quick"
     score = 0
     identity_score = 0
     reasons: list[str] = []
-    blob = " ".join([page.title, page.slug, page.page_type, " ".join(page.tags), " ".join(page.sources)])
-    deep_blob = f"{blob}\n{body}" if mode != "quick" else blob
-    lowered_blob = deep_blob.lower()
-    title_blob = page.title.lower()
-    slug_blob = page.slug.lower()
+    tags = " ".join(page.tags)
+    sources = " ".join(page.sources)
+    blob = " ".join([page.title, page.slug, page.page_type, tags, sources])
+    lowered_blob = (f"{blob}\n{body}" if include_body else blob).lower()
+    title_blob, slug_blob = page.title.lower(), page.slug.lower()
+    tag_blob, source_blob = tags.lower(), sources.lower()
 
     for token in tokens:
         hits = lowered_blob.count(token)
@@ -177,13 +167,13 @@ def _score_page(page: WikiPage, body: str, tokens: tuple[str, ...], mode: str) -
         elif token in slug_blob:
             identity_score += 6 * mode_bias
             reasons.append(f"slug:{token}")
-        elif token in " ".join(page.tags).lower():
+        elif token in tag_blob:
             score += 5 * mode_bias
             reasons.append(f"tag:{token}")
-        elif token in " ".join(page.sources).lower():
+        elif token in source_blob:
             score += 2 * mode_bias
             reasons.append(f"source:{token}")
-        if mode != "quick":
+        if include_body:
             score += min(hits, 3) * mode_bias
             reasons.append(f"body:{token}x{min(hits, 3)}")
 
@@ -198,6 +188,8 @@ def _score_page(page: WikiPage, body: str, tokens: tuple[str, ...], mode: str) -
         if page.page_type == "insight":
             score += 2
             reasons.append("type:insight")
+    if body is None:
+        return score + identity_score + phrase_score, reasons
     # Age should decay general relevance, not an explicit title/slug match.
     if phrase_score:
         return round(_apply_stability(score, page)) + identity_score + phrase_score, reasons
@@ -207,62 +199,8 @@ def _score_page(page: WikiPage, body: str, tokens: tuple[str, ...], mode: str) -
 def _score_metadata_only(
     page: WikiPage, tokens: tuple[str, ...], mode: str
 ) -> tuple[int, list[str]]:
-    """Score page using only metadata (title/slug/tags/sources) — no body read.
-
-    Used in the latent stage of deferred decoding to pre-filter candidates
-    before paying the cost of reading page bodies. Saves 80%+ of body reads
-    on large wikis by short-circuiting to the top-K candidates.
-    """
-    if not tokens:
-        return 0, []
-
-    mode_bias = {
-        "quick": 1,
-        "deep": 2,
-        "thesis": 2,
-        "list": 1,
-    }.get(mode, 1)
-
-    score = 0
-    reasons: list[str] = []
-    blob = " ".join(
-        [page.title, page.slug, page.page_type, " ".join(page.tags), " ".join(page.sources)]
-    )
-    lowered_blob = blob.lower()
-    title_blob = page.title.lower()
-    slug_blob = page.slug.lower()
-
-    for token in tokens:
-        hits = lowered_blob.count(token)
-        if not hits:
-            continue
-        if token in title_blob:
-            score += 8 * mode_bias
-            reasons.append(f"title:{token}")
-        elif token in slug_blob:
-            score += 6 * mode_bias
-            reasons.append(f"slug:{token}")
-        elif token in " ".join(page.tags).lower():
-            score += 5 * mode_bias
-            reasons.append(f"tag:{token}")
-        elif token in " ".join(page.sources).lower():
-            score += 2 * mode_bias
-            reasons.append(f"source:{token}")
-
-    phrase_score, phrase_reason = _phrase_bonus(page, " ".join(tokens), mode_bias)
-    if phrase_score:
-        score += phrase_score
-        reasons.append(phrase_reason or "phrase:exact")
-
-    if mode == "thesis":
-        if page.page_type in {"conflict", "decision", "principle", "preference", "question"}:
-            score += 4
-            reasons.append(f"type:{page.page_type}")
-        if page.page_type == "insight":
-            score += 2
-            reasons.append("type:insight")
-
-    return score, reasons
+    """Rank candidates without reading page bodies."""
+    return _score_page(page, None, tokens, mode)
 
 
 # Spectral-stable decay parameters (Looped World Model ρ(Ā) < 1)
@@ -494,52 +432,15 @@ def render_query_report(report: QueryReport) -> str:
     return "\n".join(lines)
 
 
-def _append_index_row(index_path: Path, page_slug: str, summary: str, updated: str) -> None:
-    if not index_path.exists():
-        return
-    lines = index_path.read_text(encoding="utf-8").splitlines()
-    target_header = "## Insights"
-    header_index = None
-    for i, line in enumerate(lines):
-        if line.strip() == target_header:
-            header_index = i
-            break
-    if header_index is None:
-        return
-
-    row = f"| [[{page_slug}]] | {summary} | {updated} |"
-    section_start = header_index + 1
-    insert_at = len(lines)
-    for i in range(section_start, len(lines)):
-        if lines[i].startswith("## ") and i > section_start:
-            insert_at = i
-            break
-    section_lines = lines[section_start:insert_at]
-    if row in section_lines:
-        return
-
-    # Insert just after the table header if present.
-    table_end = section_start
-    for i in range(section_start, insert_at):
-        if lines[i].strip().startswith("|") and "Updated" in lines[i]:
-            table_end = i + 2
-    new_lines = lines[:table_end] + [row] + lines[table_end:]
-    index_path.write_text("\n".join(new_lines) + "\n", encoding="utf-8")
-
-
-def _append_log_entry(log_path: Path, updated: str, title: str) -> None:
-    current = log_path.read_text(encoding="utf-8") if log_path.exists() else ""
-    entry = f"\n## [{updated}] query | {title}\n"
-    if current.endswith("\n") or not current:
-        log_path.write_text(current + entry.lstrip("\n"), encoding="utf-8")
-    else:
-        log_path.write_text(current + entry, encoding="utf-8")
-
-
 def save_query_report(root: Path, report: QueryReport, *, slug: str | None = None) -> Path:
+    from flowmory.compile import append_index_row, append_log_entry
+
     root = root.resolve()
-    slug_value = slug or f"query-{date.today().isoformat()}-{_tokenize(report.query)[0] if _tokenize(report.query) else 'synthesis'}"
-    out_path = root / "wiki" / "insights" / f"{slug_value}.md"
+    today = date.today().isoformat()
+    if not slug:
+        tokens = _tokenize(report.query)
+        slug = f"query-{today}-{tokens[0] if tokens else 'synthesis'}"
+    out_path = root / "wiki" / "insights" / f"{slug}.md"
     out_path.parent.mkdir(parents=True, exist_ok=True)
     title = f"Query Synthesis — {report.query}"
     page = f"""---
@@ -547,7 +448,7 @@ title: {title}
 type: insight
 tags: [insight, query, synthesis]
 sources: []
-updated: {date.today().isoformat()}
+updated: {today}
 ---
 
 {render_query_report(report)}
@@ -555,7 +456,7 @@ updated: {date.today().isoformat()}
     out_path.write_text(page, encoding="utf-8")
     index_path = root / "wiki" / "index.md"
     summary = report.query if len(report.query) <= 80 else report.query[:77] + "..."
-    _append_index_row(index_path, Path(out_path).stem, summary, date.today().isoformat())
+    append_index_row(index_path, "Insights", out_path.stem, summary, today)
     log_path = root / "wiki" / "log.md"
-    _append_log_entry(log_path, date.today().isoformat(), report.query)
+    append_log_entry(log_path, f"\n## [{today}] query | {report.query}\n")
     return out_path

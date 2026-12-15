@@ -1,4 +1,4 @@
-import { request, withQuery } from './client';
+import { auth, request, withQuery } from './client';
 import { ENDPOINTS } from './endpoints';
 
 export interface EvidenceMetadata {
@@ -83,9 +83,7 @@ export interface UnifiedSnapshot {
 
 // Only the authenticated gateway's exact mappings can select a project body.
 export async function authorizedProjects(token: string): Promise<AuthorizedProject[]> {
-  const response = await request<{ projects: AuthorizedProject[] }>(ENDPOINTS.unifiedProjects, {
-    headers: { Authorization: `Bearer ${token}` },
-  });
+  const response = await request<{ projects: AuthorizedProject[] }>(ENDPOINTS.unifiedProjects, auth(token));
   const projects = response.projects;
   if (!Array.isArray(projects) || projects.some(project =>
     typeof project?.project_path !== 'string' || !project.project_path.trim() ||
@@ -114,7 +112,7 @@ export async function readProjectDocument(projectPath: string, projectId: string
   if (!projectPath || !projectId || !releaseId || !token) throw new Error('Missing project read scope');
   const packet = await request<ScopedRead>(withQuery(ENDPOINTS.unifiedRead, {
     project_path: projectPath, project_id: projectId, release_id: releaseId, category, token_budget: 32768, cursor,
-  }), { headers: { Authorization: `Bearer ${token}` } });
+  }), auth(token));
   if (packet.reason === 'workspace_unavailable') throw new ProjectDocumentScopeError('当前目录没有可核验的授权项目。');
   if (packet.reason === 'important_rules_exceed_token_budget' || !packet.page && packet.omitted?.length) {
     throw new Error('当前读取上限不足以显示完整项目文档。');

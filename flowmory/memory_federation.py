@@ -28,6 +28,7 @@ from flowmory import project_id
 from flowmory.analysis import MARKDOWN, _is_escaped
 from flowmory.native_markdown import _markdown_blocks
 from flowmory.federation_resolve import _choose_group as _choose_group
+from flowmory.federation_resolve import _date
 from flowmory.federation_resolve import _claim_id as _claim_id
 from flowmory.federation_resolve import _group_claims as _group_claims
 from flowmory.federation_resolve import _claim_topic as _claim_topic
@@ -235,74 +236,6 @@ def record_native_capture(
     return current_rev
 
 
-def _strip_html_comments_preserve_lines(text: str) -> tuple[str, list[dict[str, Any]]]:
-    """Strip HTML comments outside code fences and inline backticks, preserving newline count."""
-    lines = text.splitlines(keepends=True)
-    out_lines: list[str] = []
-    diagnostics: list[dict[str, Any]] = []
-    in_fence: str | None = None
-    in_comment = False
-    comment_start_line = 0
-
-    for line_idx, line in enumerate(lines, 1):
-        stripped = line.strip()
-        if re.match(r"^(?:`{3,}|~{3,})", stripped):
-            marker = stripped[:3]
-            if in_fence == marker:
-                in_fence = None
-            elif in_fence is None and not in_comment:
-                in_fence = marker
-            out_lines.append(line)
-            continue
-        if in_fence:
-            out_lines.append(line)
-            continue
-
-        if in_comment:
-            end_idx = line.find("-->")
-            if end_idx != -1:
-                in_comment = False
-                replaced = " " * (end_idx + 3) + line[end_idx + 3:]
-                out_lines.append(replaced)
-            else:
-                out_lines.append("\n" if line.endswith("\n") else "")
-            continue
-
-        line_buf: list[str] = []
-        i = 0
-        in_inline = False
-        while i < len(line):
-            if line[i] == "`":
-                in_inline = not in_inline
-                line_buf.append(line[i])
-                i += 1
-                continue
-            if not in_inline and line[i:i + 4] == "<!--":
-                end_idx = line.find("-->", i + 4)
-                if end_idx != -1:
-                    length = end_idx + 3 - i
-                    line_buf.append(" " * length)
-                    i = end_idx + 3
-                    continue
-                else:
-                    in_comment = True
-                    comment_start_line = line_idx
-                    length = len(line) - i
-                    if line.endswith("\n"):
-                        line_buf.append(" " * (length - 1) + "\n")
-                    else:
-                        line_buf.append(" " * length)
-                    break
-            line_buf.append(line[i])
-            i += 1
-        out_lines.append("".join(line_buf))
-
-    if in_comment:
-        diagnostics.append({"reason": "unclosed_html_comment", "start_line": comment_start_line})
-
-    return "".join(out_lines), diagnostics
-
-
 def _snapshot_label(path: Path) -> str:
     return path.stem.lower()
 
@@ -319,30 +252,6 @@ def _subject(statement: str) -> str:
 
 _GLOBAL_SECTIONS = {"user preferences", "user profile", "general tips", "用户偏好", "偏好", "用户画像"}
 _GLOBAL_SOURCES = {"agents", "global", "user-profile", "patterns"}
-
-
-def _date(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    compact = re.match(r"^(\d{4})(\d{2})(\d{2})(?:-|$)", value)
-    if compact:
-        value = "-".join(compact.groups())
-    match = re.search(r"\d{4}-\d{2}-\d{2}(?:T\d{2}(?::|-)\d{2}(?::|-)\d{2}(?:Z|[+-]\d{2}:\d{2})?)?", value)
-    if not match:
-        return None
-    try:
-        date_text = match.group().replace("Z", "+00:00")
-        if "T" in date_text:
-            day, clock = date_text.split("T", 1)
-            date_text = day + "T" + re.sub(r"^(\d{2})-(\d{2})-(\d{2})", r"\1:\2:\3", clock)
-        parsed = datetime.fromisoformat(date_text)
-        if parsed.tzinfo is None:
-            parsed = parsed.replace(tzinfo=timezone.utc)
-        if parsed > datetime.now(timezone.utc):
-            return None
-        return parsed.isoformat(timespec="seconds")
-    except ValueError:
-        return None
 
 
 def _name(value: str) -> str:
@@ -917,36 +826,6 @@ def _admitted_claims(root: Path, *, owner_id: str, record_sources: set[tuple[str
     return claims
 
 
-
-
-_CONTROLLED_TOPIC_PAIRS = [
-    (r"端口|\bport\b", "port"),
-    (r"分支|\bbranch\b", "branch"),
-    (r"数据库|\bdatabase\b", "database"),
-    (r"超时|\btimeout\b", "timeout"),
-    (r"预算|\bbudget\b", "budget"),
-]
-
-
-
-
-
-
-
-
-
-
-
-
-_TARGET_STOP_WORDS = set("the a an old prior earlier historical current active new model plan note proposal language website public release direction for of is are by now this that daily".split())
-
-
-
-
-
-
-
-
 def _current(claim: dict[str, Any], cutoff: datetime) -> bool:
     if claim.get("authority") == "restored-history":
         return True
@@ -959,10 +838,6 @@ def _current(claim: dict[str, Any], cutoff: datetime) -> bool:
         observed = _date(claim.get("observed_at"))
         return bool(observed and datetime.fromisoformat(observed) >= cutoff)
     return True
-
-
-def _load_previous(root: Path) -> list[dict[str, Any]]:
-    return _load_release(root).get("claims", [])
 
 
 def _restored_snapshot(root: Path) -> dict[str, Any] | None:
@@ -1078,11 +953,6 @@ def _active_restored_manifest(
         return None
     candidates.sort(key=lambda item: item[0], reverse=True)
     return candidates[0][1]
-
-
-def _restored_release_authorized(root: Path, expected: Path, release_bytes: bytes) -> bool:
-    """Check if the current release.json is part of an approved activated restore snapshot."""
-    return _active_restored_manifest(root, expected, release_bytes) is not None
 
 
 def _has_decision_history(root: Path) -> bool:

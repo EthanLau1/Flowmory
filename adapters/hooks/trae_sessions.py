@@ -10,17 +10,11 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from flowmory import lifecycle
-
-
-def _load_json(path: Path) -> object:
-    try:
-        return json.loads(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, json.JSONDecodeError):
-        return None
+from adapters.hooks._common import load_session_json, seen_session_events
 
 
 def _workspace(path: Path) -> str | None:
-    payload = _load_json(path)
+    payload = load_session_json(path)
     if not isinstance(payload, dict):
         return None
     folder = payload.get("folder")
@@ -34,7 +28,7 @@ def _workspace(path: Path) -> str | None:
             if parsed_workspace.scheme == "file"
             else workspace
         )
-        workspace_payload = _load_json(workspace_path)
+        workspace_payload = load_session_json(workspace_path)
         folders = (
             workspace_payload.get("folders")
             if isinstance(workspace_payload, dict)
@@ -186,27 +180,23 @@ def main() -> int:
     parser.add_argument("--settle-seconds", type=float, default=30.0)
     args = parser.parse_args()
     root = Path(args.root).expanduser().resolve()
-    seen_path = root / "state" / "trae-session-events.json"
-    payload = _load_json(seen_path)
-    seen = set(payload) if isinstance(payload, list) else set()
-    base = Path.home() / "Library" / "Application Support"
-    for tool, app_dir in (("trae", "Trae"), ("trae-solo", "TRAE SOLO")):
-        observe(
+    with seen_session_events(root, "trae") as seen:
+        base = Path.home() / "Library" / "Application Support"
+        for tool, app_dir in (("trae", "Trae"), ("trae-solo", "TRAE SOLO")):
+            observe(
+                root,
+                base / app_dir / "User" / "workspaceStorage",
+                tool,
+                seen,
+                settle_seconds=args.settle_seconds,
+            )
+        observe_solo_route(
             root,
-            base / app_dir / "User" / "workspaceStorage",
-            tool,
+            base / "TRAE SOLO" / "User" / "workspaceStorage",
+            base / "TRAE SOLO" / "User" / "globalStorage" / "state.vscdb",
             seen,
             settle_seconds=args.settle_seconds,
         )
-    observe_solo_route(
-        root,
-        base / "TRAE SOLO" / "User" / "workspaceStorage",
-        base / "TRAE SOLO" / "User" / "globalStorage" / "state.vscdb",
-        seen,
-        settle_seconds=args.settle_seconds,
-    )
-    seen_path.parent.mkdir(parents=True, exist_ok=True)
-    seen_path.write_text(json.dumps(sorted(seen)), encoding="utf-8")
     return 0
 
 

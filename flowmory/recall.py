@@ -30,17 +30,6 @@ if TYPE_CHECKING:
     from flowmory.unified_products import ScopedPublication
 
 
-_DIMENSIONS = (
-    "current_state",
-    "timeline",
-    "decision",
-    "verification",
-    "conflict",
-    "cross_project",
-    "code",
-)
-
-
 @dataclass(frozen=True)
 class RecallPlan:
     dimensions: tuple[str, ...]

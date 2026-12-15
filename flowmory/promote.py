@@ -55,17 +55,6 @@ def gather_supporting_events(
     return out
 
 
-def _has_verification(events: list[dict]) -> bool:
-    for event in events:
-        if event.get("verification"):
-            return True
-    return False
-
-
-def _has_temp_token(text: str) -> bool:
-    return bool(TEMP_TOKEN_RE.search(text or ""))
-
-
 def existing_global_titles(root: Path) -> set[str]:
     global_dir = root / "wiki" / "global"
     if not global_dir.is_dir():

@@ -1,14 +1,7 @@
-"""Process-level locks for ingest and scheduled cycle writes.
+"""Process locks for ingestion and legacy cycle writes.
 
-The LaunchAgent runs at boot and every 6 hours; file-wake/manual invocations
-may also arrive. Without a lock those triggers could overlap and write the
-same wiki pages twice. The
-lockfile lives at ``<root>/state/locks/ingest.lock`` and stores the
-process pid + acquisition timestamp.
-
-The supervisor lock covers the whole scheduled cycle, not only ingest. This
-keeps project rebuilds, candidate writes, exports and cycle receipts under a
-single writer boundary when two scheduler invocations race.
+Both markers use exclusive creation. Only the ingest lock can expire while
+its owner is alive. A cycle lock remains held until its owner exits.
 """
 
 from __future__ import annotations
@@ -64,23 +57,6 @@ def _read_lock(path: Path) -> dict | None:
     return data
 
 
-def _write_lock(path: Path, info: LockInfo) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(
-        json.dumps(
-            {
-                "pid": info.pid,
-                "acquired_at": info.acquired_at,
-                "stale_after": info.stale_after,
-            },
-            ensure_ascii=False,
-        ),
-        encoding="utf-8",
-    )
-    tmp.replace(path)
-
-
 def _is_stale(data: dict, *, now: float) -> bool:
     stale_after = int(data.get("stale_after", 1800))
     acquired_at = float(data.get("acquired_at", 0))
@@ -103,8 +79,16 @@ def _pid_alive(pid: int) -> bool:
 
 def try_acquire(root: Path, *, stale_after: int = 1800) -> LockResult:
     """Atomically try to acquire the ingest lock."""
+    return _acquire(lock_path(root), "ingest", stale_after)
 
-    path = lock_path(root)
+
+def try_acquire_cycle(root: Path, *, stale_after: int = 86400) -> LockResult:
+    """Atomically try to acquire the legacy cycle lock."""
+    return _acquire(cycle_lock_path(root), "cycle", stale_after)
+
+
+def _acquire(path: Path, kind: str, stale_after: int) -> LockResult:
+    cycle = kind == "cycle"
     path.parent.mkdir(parents=True, exist_ok=True)
     now = time.time()
     for _ in range(2):
@@ -114,25 +98,24 @@ def try_acquire(root: Path, *, stale_after: int = 1800) -> LockResult:
         except FileExistsError:
             data = _read_lock(path)
             if data is None:
+                # A writer may still be filling in the marker.
                 return LockResult(acquired=False, info=None, existing=None)
             pid = int(data.get("pid", 0))
+            if cycle and not _pid_alive(pid):
+                path.unlink(missing_ok=True)
+                continue
             existing = LockInfo(
                 pid=pid,
                 acquired_at=float(data.get("acquired_at", now)),
                 stale_after=int(data.get("stale_after", stale_after)),
             )
-            # Preserve the historical stale-window recovery contract, but only
-            # after a complete metadata record exists. The atomic create above
-            # still prevents two fresh owners from winning simultaneously.
-            if _pid_alive(pid) and not _is_stale(data, now=now):
+            if cycle or (_pid_alive(pid) and not _is_stale(data, now=now)):
                 return LockResult(acquired=False, info=None, existing=existing)
-            try:
-                path.unlink()
-            except FileNotFoundError:
-                pass
+            path.unlink(missing_ok=True)
             continue
-        except OSError:
-            return LockResult(acquired=False, info=None, existing=None)
+        except OSError as exc:
+            error = f"cycle lock open failed: {exc}" if cycle else None
+            return LockResult(acquired=False, info=None, existing=None, error=error)
 
         try:
             with os.fdopen(fd, "w", encoding="utf-8") as handle:
@@ -141,119 +124,29 @@ def try_acquire(root: Path, *, stale_after: int = 1800) -> LockResult:
                         "pid": info.pid,
                         "acquired_at": info.acquired_at,
                         "stale_after": info.stale_after,
-                        "kind": "ingest",
-                    },
-                    handle,
-                    ensure_ascii=False,
-                )
-        except OSError:
-            try:
-                path.unlink()
-            except FileNotFoundError:
-                pass
-            return LockResult(acquired=False, info=None, existing=None)
-        return LockResult(acquired=True, info=info, existing=None)
-    return LockResult(acquired=False, info=None, existing=None)
-
-
-def try_acquire_cycle(root: Path, *, stale_after: int = 86400) -> LockResult:
-    """Atomically acquire the lock for one complete scheduled cycle.
-
-    ``ingest`` uses its historical JSON lock. The cycle lock must also guard
-    the stages around ingest, so it uses ``O_EXCL`` to prevent the read-then-
-    write race that two supervisor processes could otherwise both win.
-    """
-
-    path = cycle_lock_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    now = time.time()
-    for _ in range(2):
-        info = LockInfo(pid=os.getpid(), acquired_at=now, stale_after=stale_after)
-        try:
-            fd = os.open(path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        except FileExistsError:
-            data = _read_lock(path)
-            if data is None:
-                # The owner may have won O_EXCL but not finished writing its
-                # metadata yet. Treat a recent or unreadable marker as busy;
-                # deleting it here would reopen the create/write race.
-                return LockResult(acquired=False, info=None, existing=None)
-            if _pid_alive(int(data.get("pid", 0))):
-                return LockResult(
-                    acquired=False,
-                    info=None,
-                    existing=LockInfo(
-                        pid=int(data.get("pid", 0)),
-                        acquired_at=float(data.get("acquired_at", now)),
-                        stale_after=int(data.get("stale_after", stale_after)),
-                    ),
-                )
-            # A crashed process can leave the marker behind. Reclaim only
-            # when its owner is no longer alive, then retry the atomic create.
-            try:
-                path.unlink()
-            except FileNotFoundError:
-                pass
-            continue
-        except OSError as exc:
-            return LockResult(
-                acquired=False,
-                info=None,
-                existing=None,
-                error=f"cycle lock open failed: {exc}",
-            )
-
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                json.dump(
-                    {
-                        "pid": info.pid,
-                        "acquired_at": info.acquired_at,
-                        "stale_after": info.stale_after,
-                        "kind": "cycle",
+                        "kind": kind,
                     },
                     handle,
                     ensure_ascii=False,
                 )
         except OSError as exc:
-            try:
-                path.unlink()
-            except FileNotFoundError:
-                pass
-            return LockResult(
-                acquired=False,
-                info=None,
-                existing=None,
-                error=f"cycle lock write failed: {exc}",
-            )
+            path.unlink(missing_ok=True)
+            error = f"cycle lock write failed: {exc}" if cycle else None
+            return LockResult(acquired=False, info=None, existing=None, error=error)
         return LockResult(acquired=True, info=info, existing=None)
-    return LockResult(
-        acquired=False,
-        info=None,
-        existing=None,
-        error="cycle lock unavailable after stale-marker recovery",
-    )
+    error = "cycle lock unavailable after stale-marker recovery" if cycle else None
+    return LockResult(acquired=False, info=None, existing=None, error=error)
 
 
 def release(root: Path) -> bool:
-    path = lock_path(root)
-    data = _read_lock(path)
-    if data is None:
-        return False
-    pid = int(data.get("pid", 0))
-    if pid != os.getpid():
-        return False
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        return False
-    return True
+    return _release_owned(lock_path(root))
 
 
 def release_cycle(root: Path) -> bool:
-    """Release the cycle marker only when it belongs to this process."""
+    return _release_owned(cycle_lock_path(root))
 
-    path = cycle_lock_path(root)
+
+def _release_owned(path: Path) -> bool:
     data = _read_lock(path)
     if data is None or int(data.get("pid", 0)) != os.getpid():
         return False

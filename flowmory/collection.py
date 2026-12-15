@@ -1109,6 +1109,27 @@ def refresh(root: Path) -> dict:
     return result
 
 
+def _scheduled_backup(root: Path) -> None:
+    """A backup failure must not interrupt collection."""
+    try:
+        from flowmory import auto_backup
+        auto_backup.run_scheduled_backup(root, force=False)
+    except Exception:
+        pass
+
+
+def run_refresh(root: Path, *, scheduled_backup: bool = False) -> int:
+    """Refresh once. Only a scheduled wake also checks the backup interval."""
+    try:
+        result = refresh(root)
+    except Exception:
+        return 1
+    if scheduled_backup:
+        _scheduled_backup(root)
+    return 1 if (result.get('status') in {'error', 'blocked'}
+                 or result.get('publication', {}).get('status') == 'error') else 0
+
+
 def observe(root: Path, stop: threading.Event, *, interval: float = 30.0) -> None:
     """Own worker lifecycle; event wait allows prompt shutdown without host work."""
     import math
@@ -1150,11 +1171,7 @@ def observe(root: Path, stop: threading.Event, *, interval: float = 30.0) -> Non
                     remaining = max(interval, 60.)
             except Exception:
                 pass  # collector health retains failure; retry next scheduled scan
-            try:
-                from flowmory import auto_backup
-                auto_backup.run_scheduled_backup(root, force=False)
-            except Exception:
-                pass  # scheduled backup failures never interrupt collection
+            _scheduled_backup(root)
             observe_endpoint(work_measured=measured)
             # Long polling intervals still produce bounded observation gaps;
             # these idle waits never become work-attempt receipts.

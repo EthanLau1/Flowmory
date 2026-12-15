@@ -17,14 +17,14 @@ import hashlib
 import io
 import json
 import re
-import secrets
 import tarfile
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
-from flowmory import backup, key_store
+from flowmory import MAX_BACKUP_BYTES, MAX_BACKUP_FILES, MAX_EXPANDED_BACKUP_BYTES, backup, key_store
 from flowmory.runtime_lock import guard
+from flowmory.state_io import atomic_write_json, now_utc as _now_utc, parse_iso
 
 AUTO_BACKUP_POLICY_PATH = Path("state/auto-backup-policy.json")
 AUTO_BACKUP_STATUS_PATH = Path("state/auto-backup-status.json")
@@ -36,28 +36,10 @@ KEYCHAIN_RETRY_INTERVAL = timedelta(minutes=5)
 DEFAULT_RETENTION_COUNT = 7
 MIN_RETENTION_COUNT = 1
 MAX_RETENTION_COUNT = 30
-MAX_BACKUP_BYTES = 16 * 1024 * 1024
-MAX_BACKUP_FILES = 19999
-MAX_EXPANDED_BACKUP_BYTES = 128 * 1024 * 1024
-
-
-def _now_utc() -> datetime:
-    return datetime.now(timezone.utc)
 
 
 def _now_iso() -> str:
     return _now_utc().astimezone().isoformat(timespec="seconds")
-
-
-def _atomic_write_json(path: Path, payload: Any) -> None:
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_name(f".{path.name}.{secrets.token_hex(6)}.tmp")
-    try:
-        tmp.write_bytes((json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8"))
-        tmp.chmod(0o600)
-        tmp.replace(path)
-    finally:
-        tmp.unlink(missing_ok=True)
 
 
 def _read_json_dict(path: Path) -> dict[str, Any]:
@@ -122,30 +104,18 @@ def update_policy(
             "vault_id": bound_vault_id,
             "updated_at": _now_iso(),
         }
-        _atomic_write_json(root / AUTO_BACKUP_POLICY_PATH, policy)
+        atomic_write_json(root / AUTO_BACKUP_POLICY_PATH, policy)
         return policy
 
 
 def _record_status(root: Path, status: dict[str, Any]) -> dict[str, Any]:
     payload = {"schema_version": 1, **status}
-    _atomic_write_json(root / AUTO_BACKUP_STATUS_PATH, payload)
+    atomic_write_json(root / AUTO_BACKUP_STATUS_PATH, payload)
     return payload
 
 
-def _parse_iso(value: Any) -> datetime | None:
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        dt = datetime.fromisoformat(value.strip().replace("Z", "+00:00"))
-    except ValueError:
-        return None
-    if dt.tzinfo is None:
-        dt = dt.replace(tzinfo=timezone.utc)
-    return dt
-
-
 def _next_due_at(policy: dict[str, Any], status: dict[str, Any]) -> datetime | None:
-    last_attempt = _parse_iso(status.get("last_run_at"))
+    last_attempt = parse_iso(status.get("last_run_at"))
     if last_attempt is None:
         return None
     interval = timedelta(hours=policy["interval_hours"])

@@ -16,12 +16,10 @@ from datetime import date
 from pathlib import Path, PurePosixPath
 from typing import Iterable
 
-from flowmory.analysis import analyze_wiki, write_analysis_report
-from flowmory.compile import compile_raw_sources
-from flowmory.dashboard import write_dashboard_html
-from flowmory.export import write_ai_exports
-from flowmory.privacy import redact_text
-from flowmory.raw_tracker import run_raw_sync
+from flowmory import (
+    DEFAULT_LAUNCHD_LABEL as DEFAULT_LAUNCHD_LABEL,
+    LAUNCHD_LABEL_PREFIX as LAUNCHD_LABEL_PREFIX,
+)
 
 
 SNAPSHOT_SKIP_DIR_NAMES = frozenset(
@@ -36,9 +34,6 @@ SNAPSHOT_SKIP_DIR_NAMES = frozenset(
     }
 )
 HISTORICAL_HARVEST_PAGE_MAX_BYTES = 128 * 1024
-LAUNCHD_LABEL_PREFIX = "org.flowmory."
-DEFAULT_LAUNCHD_LABEL = LAUNCHD_LABEL_PREFIX + "harvest"
-SCHEDULER_OWNER_PATH = Path("state/scheduler-owner.json")
 EXCLUDED_SERVER_CONFIGS = frozenset({"mcp.json", ".mcp.json", "mcp.toml", "mcp.yaml", "mcp.yml"})
 
 
@@ -437,6 +432,25 @@ def _mirror_runtime_tree(source: Path, target: Path) -> None:
             item.unlink()
 
 
+_RUNTIME_DATA = (
+    ("raw", True),
+    ("wiki", True),
+    ("automation", True),
+    ("knowledge-digest.pages", True),
+    ("knowledge-digest.html", False),
+    ("llms.txt", False),
+    ("llms-full.txt", False),
+    ("llms.json", False),
+)
+
+
+def _link_runtime_data(root: Path, runtime_root: Path, paths: tuple[tuple[str, bool], ...]) -> None:
+    for rel_path, is_dir in paths:
+        target = runtime_root / rel_path
+        _ensure_runtime_target(target, is_dir=is_dir)
+        _replace_with_symlink(root / rel_path, target)
+
+
 def materialize_runtime_layout(root: Path, *, home: Path | None = None) -> Path:
     """Compatibility-only legacy layout helper.
 
@@ -452,21 +466,7 @@ def materialize_runtime_layout(root: Path, *, home: Path | None = None) -> Path:
     package_source = root / "flowmory"
     package_target = runtime_root / "flowmory"
 
-    mutable_paths = (
-        ("raw", True),
-        ("wiki", True),
-        ("automation", True),
-        ("knowledge-digest.pages", True),
-        ("knowledge-digest.html", False),
-        ("llms.txt", False),
-        ("llms-full.txt", False),
-        ("llms.json", False),
-    )
-    for rel_path, is_dir in mutable_paths:
-        source = root / rel_path
-        target = runtime_root / rel_path
-        _ensure_runtime_target(target, is_dir=is_dir)
-        _replace_with_symlink(source, target)
+    _link_runtime_data(root, runtime_root, _RUNTIME_DATA)
     source_config = root / "flowmory-sources.json"
     runtime_config = runtime_root / "flowmory-sources.json"
     if source_config.is_file() and source_config.resolve() != runtime_config.resolve():
@@ -499,22 +499,7 @@ def materialize_data_layout(
     root = root.resolve()
     runtime_root = _runtime_root(root, home=home)
     runtime_root.mkdir(parents=True, exist_ok=True)
-    mutable_paths = (
-        ("raw", True),
-        ("wiki", True),
-        ("automation", True),
-        ("knowledge-digest.pages", True),
-        ("knowledge-digest.html", False),
-        ("llms.txt", False),
-        ("llms-full.txt", False),
-        ("llms.json", False),
-        ("flowmory-sources.json", False),
-    )
-    for rel_path, is_dir in mutable_paths:
-        source = root / rel_path
-        target = runtime_root / rel_path
-        _ensure_runtime_target(target, is_dir=is_dir)
-        _replace_with_symlink(source, target)
+    _link_runtime_data(root, runtime_root, (*_RUNTIME_DATA, ("flowmory-sources.json", False)))
 
     source_state = root / "state"
     runtime_state = runtime_root / "state"
@@ -554,16 +539,7 @@ def prepare_runtime_layout(root: Path, *, home: Path | None = None) -> Path:
     root = root.resolve()
     runtime_root = _runtime_root(root, home=home)
     runtime_root.mkdir(parents=True, exist_ok=True)
-    for rel_path, is_dir in (
-        ("raw", True),
-        ("wiki", True),
-        ("automation", True),
-        ("knowledge-digest.pages", True),
-        ("knowledge-digest.html", False),
-        ("llms.txt", False),
-        ("llms-full.txt", False),
-        ("llms.json", False),
-    ):
+    for rel_path, is_dir in _RUNTIME_DATA:
         _ensure_runtime_target(runtime_root / rel_path, is_dir=is_dir)
 
     source_config = root / "flowmory-sources.json"
@@ -576,69 +552,6 @@ def prepare_runtime_layout(root: Path, *, home: Path | None = None) -> Path:
     if adapters_source.is_dir():
         _mirror_runtime_tree(adapters_source, runtime_root / "adapters")
     return runtime_root
-
-
-def _claim_scheduler_owner(
-    runtime_root: Path,
-    *,
-    label: str,
-    source_root: Path,
-    launch_agents_plist_path: Path,
-) -> None:
-    """Atomically reserve one scheduled writer for a runtime data root.
-
-    This is a forward-looking guard: it cannot discover an already-loaded
-    launchd job that predates the marker, but it prevents future schedule
-    commands from silently introducing a second label for the same owner.
-    """
-
-    clean_label = label.strip()
-    if not clean_label:
-        raise ValueError("scheduler label must be non-empty")
-
-    owner_path = runtime_root / SCHEDULER_OWNER_PATH
-    owner_path.parent.mkdir(parents=True, exist_ok=True)
-    expected = {
-        "schema_version": 1,
-        "label": clean_label,
-        "runtime_root": str(runtime_root.resolve()),
-        "source_root": str(source_root.resolve()),
-        "launch_agents_plist": str(launch_agents_plist_path.resolve()),
-    }
-
-    def check_existing() -> None:
-        try:
-            current = json.loads(owner_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError) as exc:
-            raise RuntimeError(
-                f"scheduler owner marker is unreadable; refusing a second writer: {owner_path}"
-            ) from exc
-        if not isinstance(current, dict):
-            raise RuntimeError(
-                f"scheduler owner marker is invalid; refusing a second writer: {owner_path}"
-            )
-        if current != expected:
-            raise RuntimeError(
-                "scheduler owner already claimed by "
-                f"{current.get('label', '<unknown>')!r}; refusing writer {clean_label!r}"
-            )
-
-    try:
-        fd = os.open(owner_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-    except FileExistsError:
-        check_existing()
-        return
-
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(expected, handle, ensure_ascii=False, indent=2)
-            handle.write("\n")
-    except Exception:
-        try:
-            owner_path.unlink()
-        except OSError:
-            pass
-        raise
 
 
 def default_source_groups(*, home: Path | None = None) -> tuple[SourceGroupSpec, ...]:
@@ -928,6 +841,8 @@ def _read_text(path: Path) -> str:
 def _redact_snapshot_text(text: str) -> str:
     """Exclude server registries and credential values from source snapshots."""
 
+    from flowmory.privacy import redact_text
+
     def without_servers(value):
         if isinstance(value, dict):
             return {key: without_servers(item) for key, item in value.items()
@@ -956,14 +871,6 @@ def _redact_snapshot_text(text: str) -> str:
     return redacted
 
 
-def _strip_frontmatter(text: str) -> str:
-    if text.startswith("---"):
-        match = re.match(r"^---\n.*?\n---\n", text, re.DOTALL)
-        if match:
-            return text[match.end() :]
-    return text
-
-
 def _slugify(text: str) -> str:
     slug = re.sub(r"[^a-zA-Z0-9._-]+", "-", text.strip().lower())
     slug = slug.strip("-._")
@@ -971,7 +878,9 @@ def _slugify(text: str) -> str:
 
 
 def _leading_excerpt(text: str, limit: int = 14) -> list[str]:
-    body = _strip_frontmatter(text)
+    from flowmory.analysis import strip_frontmatter
+
+    body = strip_frontmatter(text)
     lines: list[str] = []
     for line_no, raw_line in enumerate(body.splitlines(), start=1):
         line = raw_line.strip()
@@ -995,13 +904,6 @@ def _leading_excerpt(text: str, limit: int = 14) -> list[str]:
         if len(lines) >= limit:
             break
     return lines
-
-
-def _snapshot_path(root: Path, group: SourceGroupSpec, source: SourceFileSpec, stamp: str) -> Path:
-    target = root / "raw" / "tool-snapshots" / group.key / stamp
-    if source.path.is_dir():
-        return target / source.label
-    return target / source.label
 
 
 def _sha256(text: str) -> str:
@@ -1406,6 +1308,11 @@ def load_schedule_bundle(bundle: ScheduleOutcome) -> None:
 
 
 def harvest_sources(root: Path, *, compile_after_sync: bool = True) -> HarvestOutcome:
+    from flowmory.analysis import analyze_wiki, write_analysis_report
+    from flowmory.compile import compile_raw_sources
+    from flowmory.dashboard import write_dashboard_html
+    from flowmory.export import write_ai_exports
+    from flowmory.raw_tracker import run_raw_sync
     from flowmory.project_id import revoked_workspace_bindings
 
     root = root.resolve()
@@ -1416,6 +1323,19 @@ def harvest_sources(root: Path, *, compile_after_sync: bool = True) -> HarvestOu
     raw_root = root / "raw" / "tool-snapshots"
     captured: list[tuple[str, str, str]] = []
     missing: list[tuple[str, str]] = []
+
+    def capture(key: str, label: str, path: Path, text: str) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        redacted = _redact_snapshot_text(text)
+        path.write_text(redacted, encoding="utf-8")
+        relative = str(path.relative_to(root))
+        captured.append((key, label, relative))
+        try:
+            from flowmory.memory_federation import record_native_capture
+
+            record_native_capture(root, relative, _sha256(redacted), slot_hash=f"{key}|{label}")
+        except Exception:
+            pass
 
     for group in groups:
         for source in group.sources:
@@ -1431,19 +1351,7 @@ def harvest_sources(root: Path, *, compile_after_sync: bool = True) -> HarvestOu
                         continue
                     rel = item.relative_to(source.path)
                     snapshot_path = raw_root / group.key / "current" / source.label / rel
-                    snapshot_path.parent.mkdir(parents=True, exist_ok=True)
-                    snapshot_text = _redact_snapshot_text(text)
-                    snapshot_path.write_text(
-                        snapshot_text,
-                        encoding="utf-8",
-                    )
-                    captured_rel = str(snapshot_path.relative_to(root))
-                    captured.append((group.key, source.label, captured_rel))
-                    try:
-                        from flowmory.memory_federation import record_native_capture
-                        record_native_capture(root, captured_rel, _sha256(snapshot_text), slot_hash=f"{group.key}|{source.label}")
-                    except Exception:
-                        pass
+                    capture(group.key, source.label, snapshot_path, text)
                 continue
 
             if not _path_exists(source.path):
@@ -1455,19 +1363,7 @@ def harvest_sources(root: Path, *, compile_after_sync: bool = True) -> HarvestOu
                 continue
             snapshot_path = raw_root / group.key / "current" / _slugify(source.label)
             snapshot_path = snapshot_path.with_suffix(source.path.suffix or ".md")
-            snapshot_path.parent.mkdir(parents=True, exist_ok=True)
-            snapshot_text = _redact_snapshot_text(text)
-            snapshot_path.write_text(
-                snapshot_text,
-                encoding="utf-8",
-            )
-            captured_rel = str(snapshot_path.relative_to(root))
-            captured.append((group.key, source.label, captured_rel))
-            try:
-                from flowmory.memory_federation import record_native_capture
-                record_native_capture(root, captured_rel, _sha256(snapshot_text), slot_hash=f"{group.key}|{source.label}")
-            except Exception:
-                pass
+            capture(group.key, source.label, snapshot_path, text)
 
     governance_page = root / "wiki" / "concepts" / "memory-governance.md"
     governance_page.parent.mkdir(parents=True, exist_ok=True)

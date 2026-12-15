@@ -11,11 +11,11 @@ import hashlib
 import json
 import re
 from dataclasses import asdict, dataclass
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Iterable, Literal
 
 from flowmory.project_memory import classify_event, load_processed_events, timestamp_key
+from flowmory.state_io import now_iso as _now
 
 CANDIDATES_DIR = Path("state/candidates")
 CandidateState = Literal["pending_review", "accepted", "rejected", "corrected"]
@@ -28,10 +28,6 @@ TRANSPORT_TAGS = frozenset({
 
 def generic_observation(task: str) -> bool:
     return bool(re.fullmatch(r"observed [\w-]+ turn results", task.strip(), re.I))
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 def _candidate_id(kind: str, topic: str, scope: str) -> str:

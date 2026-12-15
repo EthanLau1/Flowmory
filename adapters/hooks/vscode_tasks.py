@@ -93,8 +93,8 @@ def process_project(root: Path, project: Path, *, tool: str = "vscode") -> int:
     return rc
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser(prog="vscode-tasks")
+def main(*, tool: str = "vscode") -> int:
+    parser = argparse.ArgumentParser(prog=f"{tool}-tasks")
     parser.add_argument("--root", required=True, help="Wiki/WorkMem root.")
     parser.add_argument(
         "--project",
@@ -106,6 +106,7 @@ def main() -> int:
     return process_project(
         Path(args.root).expanduser().resolve(),
         Path(args.project).expanduser().resolve(),
+        tool=tool,
     )
 
 

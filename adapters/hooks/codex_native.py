@@ -9,34 +9,22 @@ from __future__ import annotations
 
 import argparse
 import json
-import os
-import sys
 from pathlib import Path
 from typing import Any
 
-from adapters.hooks._common import analysis_job, host_results
-
-
-ROOT_HINT = Path(
-    os.environ.get("FLOWMORY_ROOT")
-    or str(Path.home() / "Library/Application Support/flowmory-runtime/flowmory")
+from adapters.hooks._common import (
+    analysis_job,
+    first_field,
+    host_results,
+    root_hint,
+    run_native_payload,
 )
 
-
-def _project_path(payload: dict[str, Any]) -> str | None:
-    for key in ("cwd", "project_path"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
+ROOT_HINT = root_hint()
 
 
 def _session_id(payload: dict[str, Any]) -> str | None:
-    for key in ("session_id", "sessionId", "thread_id", "threadId"):
-        value = payload.get(key)
-        if isinstance(value, str) and value.strip():
-            return value.strip()
-    return None
+    return first_field(payload, "session_id", "sessionId", "thread_id", "threadId")
 
 
 def handle_payload(
@@ -47,7 +35,7 @@ def handle_payload(
     normalized_phase = phase.strip().lower()
     if analysis_job():
         return {}
-    project_path = _project_path(payload)
+    project_path = first_field(payload, "cwd", "project_path")
     session_id = _session_id(payload)
     if not project_path or not session_id:
         return {}
@@ -88,14 +76,6 @@ def handle_payload(
     raise ValueError(f"unsupported Codex hook phase: {phase}")
 
 
-def _read_payload() -> dict[str, Any] | None:
-    try:
-        value = json.loads(sys.stdin.read() or "")
-    except json.JSONDecodeError:
-        return None
-    return value if isinstance(value, dict) else None
-
-
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--root", type=Path, default=ROOT_HINT)
@@ -108,16 +88,7 @@ def main() -> int:
 
         print(json.dumps(read_native_stdin(args.root, "codex", args.phase), ensure_ascii=False))
         return 0
-    payload = _read_payload()
-    if payload is None:
-        print("{}")
-        return 0
-    try:
-        print(json.dumps(handle_payload(payload, root=args.root, phase=args.phase), ensure_ascii=False))
-    except Exception as exc:  # noqa: BLE001
-        sys.stderr.write(f"codex native hook failed: {exc}\n")
-        print("{}")
-    return 0
+    return run_native_payload(handle_payload, "codex", args.root, args.phase, resolve_root=False)
 
 
 if __name__ == "__main__":

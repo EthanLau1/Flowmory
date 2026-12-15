@@ -8,26 +8,11 @@ transcript files as native proof.
 
 from __future__ import annotations
 
-import argparse
-from pathlib import Path
-
-from adapters.hooks.vscode_tasks import process_project
+from adapters.hooks.vscode_tasks import main as run_tasks
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="cursor-tasks")
-    parser.add_argument("--root", required=True, help="Wiki/WorkMem root.")
-    parser.add_argument(
-        "--project",
-        required=True,
-        help="Project directory that owns .flowmory/events.jsonl.",
-    )
-    args = parser.parse_args()
-    return process_project(
-        Path(args.root).expanduser().resolve(),
-        Path(args.project).expanduser().resolve(),
-        tool="cursor",
-    )
+    return run_tasks(tool="cursor")
 
 
 if __name__ == "__main__":

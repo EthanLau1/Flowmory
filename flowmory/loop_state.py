@@ -5,16 +5,13 @@ from __future__ import annotations
 import json
 import uuid
 from dataclasses import asdict, dataclass, replace
-from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
+from flowmory.state_io import now_iso as _now
+
 
 EXIT_STATES = {"continue", "completed_verified", "human_required", "blocked"}
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 @dataclass(frozen=True)

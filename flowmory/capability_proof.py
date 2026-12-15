@@ -31,6 +31,7 @@ from typing import Any, Iterable, Mapping
 
 
 from flowmory.tool_registry import ToolCoverage as ToolCoverageLike  # noqa: E402  (late-bound to break circular import)
+from flowmory.state_io import now_iso as _now
 
 
 PROOF_RECEIPT_SOURCES = frozenset(
@@ -64,10 +65,6 @@ CAPTURE_EVENT_TYPES = frozenset(
 
 RECEIPTS_PATH = Path("state/capability-receipts.json")
 TOOL_RECEIPTS_PATH = Path("state/receipts/tools")
-
-
-def _now() -> str:
-    return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
 def _parse_timestamp(value: object) -> datetime | None:

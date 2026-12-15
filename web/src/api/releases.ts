@@ -1,4 +1,4 @@
-import { request } from './client';
+import { auth, post, request } from './client';
 import { ENDPOINTS } from './endpoints';
 
 export interface ReleaseRow {
@@ -106,10 +106,6 @@ export interface ChangeLedgerEntry {
   tools: string[];
 }
 
-function auth(token: string) {
-  return { headers: { Authorization: `Bearer ${token}` } };
-}
-
 export function fetchReleases(token: string, projectId?: string) {
   return request<ReleasesListResponse>(ENDPOINTS.releasesList(projectId), auth(token));
 }
@@ -127,11 +123,7 @@ export function fetchFilteredChangeLedger(token: string, projectId?: string) {
 }
 
 export function previewRollback(token: string, targetReleaseId: string) {
-  return request<RollbackPreviewResponse>(ENDPOINTS.releasesRollbackPreview, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify({ target_release_id: targetReleaseId }),
-  });
+  return post<RollbackPreviewResponse>(ENDPOINTS.releasesRollbackPreview, token, { target_release_id: targetReleaseId });
 }
 
 export function applyRollback(
@@ -141,22 +133,14 @@ export function applyRollback(
   lock = true,
   expectedTargetSha256?: string,
 ) {
-  return request<RollbackApplyResponse>(ENDPOINTS.releasesRollbackApply, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify({
-      target_release_id: targetReleaseId,
-      expected_current_release_id: expectedCurrentReleaseId,
-      expected_target_sha256: expectedTargetSha256,
-      lock,
-    }),
+  return post<RollbackApplyResponse>(ENDPOINTS.releasesRollbackApply, token, {
+    target_release_id: targetReleaseId,
+    expected_current_release_id: expectedCurrentReleaseId,
+    expected_target_sha256: expectedTargetSha256,
+    lock,
   });
 }
 
 export function unlockVersionLock(token: string) {
-  return request<{ status: string; locked: boolean }>(ENDPOINTS.releasesUnlock, {
-    method: 'POST',
-    ...auth(token),
-    body: JSON.stringify({}),
-  });
+  return post<{ status: string; locked: boolean }>(ENDPOINTS.releasesUnlock, token, {});
 }

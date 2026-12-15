@@ -12,6 +12,7 @@ from typing import Callable
 from urllib.parse import quote, unquote, urlsplit
 
 from flowmory.analysis import (
+    strip_frontmatter,
     MARKDOWN,
     WikiAnalysis,
     WikiPage,
@@ -22,7 +23,6 @@ from flowmory.analysis import (
 )
 
 WIKILINK_RE = re.compile(r"\[\[([^\]|#]+)(?:\|([^\]]+))?\]\]")
-FRONTMATTER_RE = re.compile(r"^---\n(.*?)\n---\n", re.DOTALL)
 SOURCE_LINK_RE = re.compile(
     r"\[(source file \(verified version\)|current source file \(historical content unverified\))"
     r"\]\(([^()\s]+)\)"
@@ -39,13 +39,6 @@ class DashboardContext:
     overview: str
     log_tail: tuple[str, ...]
     slug_map: dict[str, WikiPage]
-
-
-def _strip_frontmatter(text: str) -> str:
-    match = FRONTMATTER_RE.match(text)
-    if not match:
-        return text
-    return text[match.end() :]
 
 
 def _read_text(path: Path) -> str:
@@ -73,7 +66,7 @@ def _summary_line(text: str) -> str:
 
 
 def _page_body(path: Path) -> str:
-    return _strip_frontmatter(_read_text(path)).strip()
+    return strip_frontmatter(_read_text(path)).strip()
 
 
 def _purpose_excerpt(root: Path) -> str:
@@ -175,7 +168,7 @@ def render_markdown_html(
     link_href: Callable[[str], str | None],
     source_href: Callable[[str], str | None] | None = None,
 ) -> str:
-    body = _strip_frontmatter(text)
+    body = strip_frontmatter(text)
     lines = body.splitlines()
     html_parts: list[str] = []
     paragraph: list[str] = []
@@ -321,16 +314,6 @@ def _render_cards(analysis: WikiAnalysis) -> str:
     return "".join(
         f'<article class="stat-card"><span>{html.escape(label)}</span><strong>{html.escape(value)}</strong></article>'
         for label, value in cards
-    )
-
-
-def _render_issue_list(title: str, items: tuple[str, ...]) -> str:
-    if not items:
-        return f'<section class="panel"><h2>{html.escape(title)}</h2><p class="muted">None.</p></section>'
-    return (
-        f'<section class="panel"><h2>{html.escape(title)}</h2><ul class="issue-list">'
-        + "".join(f"<li>{html.escape(item)}</li>" for item in items)
-        + "</ul></section>"
     )
 
 
@@ -818,30 +801,9 @@ def write_dashboard_html(root: Path, out_path: Path | None = None) -> Path:
     return target
 
 
-def _resolve_page(root: Path, pages: tuple[WikiPage, ...], rel_or_slug: str) -> Path | None:
-    root = root.resolve()
-    candidate = (root / rel_or_slug).resolve()
-    try:
-        candidate.relative_to(root)
-    except ValueError:
-        candidate = None
-    if candidate and candidate.is_file():
-        return candidate
-
-    slug_matches = [page for page in pages if page.slug == rel_or_slug.lower()]
-    if len(slug_matches) == 1:
-        return slug_matches[0].path
-
-    rel_matches = [page for page in pages if page.rel_path == rel_or_slug]
-    if len(rel_matches) == 1:
-        return rel_matches[0].path
-
-    return None
-
-
 def _page_title(path: Path) -> str:
     text = _read_text(path)
-    match = re.search(r"^#\s+(.+)$", _strip_frontmatter(text), re.MULTILINE)
+    match = re.search(r"^#\s+(.+)$", strip_frontmatter(text), re.MULTILINE)
     if match:
         return match.group(1).strip()
     return path.stem

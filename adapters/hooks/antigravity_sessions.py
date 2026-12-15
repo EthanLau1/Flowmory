@@ -3,19 +3,12 @@
 from __future__ import annotations
 
 import argparse
-import json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from flowmory import lifecycle
-
-
-def _load_json(path: Path) -> object:
-    try:
-        return json.loads(path.read_text(encoding="utf-8", errors="replace"))
-    except (OSError, json.JSONDecodeError):
-        return None
+from adapters.hooks._common import load_session_json, seen_session_events
 
 
 def _workspace_uri(summary: dict) -> str | None:
@@ -37,7 +30,7 @@ def _is_settled(value: object, settle_seconds: float) -> bool:
 
 
 def observe(root: Path, metadata_path: Path, seen: set[str], *, settle_seconds: float) -> None:
-    payload = _load_json(metadata_path)
+    payload = load_session_json(metadata_path)
     conversations = payload.get("conversations") if isinstance(payload, dict) else None
     if not isinstance(conversations, dict):
         return
@@ -84,17 +77,13 @@ def main() -> int:
     parser.add_argument("--settle-seconds", type=float, default=30.0)
     args = parser.parse_args()
     root = Path(args.root).expanduser().resolve()
-    seen_path = root / "state" / "antigravity-session-events.json"
-    payload = _load_json(seen_path)
-    seen = set(payload) if isinstance(payload, list) else set()
-    observe(
-        root,
-        Path(args.metadata).expanduser(),
-        seen,
-        settle_seconds=args.settle_seconds,
-    )
-    seen_path.parent.mkdir(parents=True, exist_ok=True)
-    seen_path.write_text(json.dumps(sorted(seen)), encoding="utf-8")
+    with seen_session_events(root, "antigravity") as seen:
+        observe(
+            root,
+            Path(args.metadata).expanduser(),
+            seen,
+            settle_seconds=args.settle_seconds,
+        )
     return 0
 
 

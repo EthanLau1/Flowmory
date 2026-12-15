@@ -7,15 +7,13 @@ from pathlib import Path
 
 from flowmory.profiles import (
     DEFAULT_PROFILE,
+    DEFAULT_SOURCE_TYPES as DEFAULT_SOURCE_TYPES,
     get_profile_spec,
     render_agents_md,
     render_index_md,
     render_purpose_md,
     render_overview_md,
 )
-
-# Default for AGENTS.md "Source Types" when `flowmory init` is run without `--sources`.
-DEFAULT_SOURCE_TYPES = get_profile_spec(DEFAULT_PROFILE).source_focus
 
 # Thin CLAUDE.md for Claude Code: imports AGENTS.md (see https://code.claude.com/docs/en/memory#agents-md).
 CLAUDE_MD_STUB = """@AGENTS.md
