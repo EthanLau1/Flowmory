@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Iterable, Literal
 
 from flowmory.project_memory import classify_event, load_processed_events, timestamp_key
-from flowmory.state_io import now_iso as _now
+from flowmory.state_io import read_optional_object, now_iso as _now
 
 CANDIDATES_DIR = Path("state/candidates")
 CandidateState = Literal["pending_review", "accepted", "rejected", "corrected"]
@@ -102,11 +102,27 @@ def _durable_events(events: Iterable[dict[str, Any]]) -> tuple[dict[str, Any], .
     )
 
 
+def _topics(event: dict) -> Iterable[str]:
+    tags = {str(tag).strip().casefold() for tag in event.get("tags") or () if str(tag).strip()}
+    return (tag for tag in tags if tag not in TRANSPORT_TAGS)
+
+
+def _distinct(group, key: str) -> list[str]:
+    return sorted({str(event[key]) for event in group if event.get(key)})
+
+
+_WORKFLOW_MIN_COUNT = 3
+_RELATIONSHIP_MIN_PROJECTS = 2
+
+
 def build_workflow_candidates(
-    events: Iterable[dict[str, Any]], *, min_count: int = 3
+    events: Iterable[dict[str, Any]], *, min_count: int = _WORKFLOW_MIN_COUNT
 ) -> list[WorkflowCandidate]:
+    return _workflows(_durable_events(events), min_count)
+
+
+def _workflows(admitted, min_count: int) -> list[WorkflowCandidate]:
     groups: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
-    admitted = _durable_events(events)
     for event in admitted:
         task = str(event.get("task") or "observation").strip().lower()
         if generic_observation(task):
@@ -126,11 +142,7 @@ def build_workflow_candidates(
     for event in admitted:
         if not event.get("verification") or not (event.get("decisions") or event.get("changes")):
             continue
-        for tag in set(
-            str(tag).strip().casefold() for tag in event.get("tags") or () if str(tag).strip()
-        ):
-            if tag in TRANSPORT_TAGS:
-                continue
+        for tag in _topics(event):
             themes.setdefault((str(event.get("tool") or "unknown"), tag), []).append(event)
     for (tool, tag), group in themes.items():
         ids = {str(event.get("event_id")) for event in group if event.get("event_id")}
@@ -140,12 +152,8 @@ def build_workflow_candidates(
     for (seed_kind, tool, task), group in groups.items():
         if len(group) < min_count:
             continue
-        evidence_ids = tuple(
-            sorted({str(event.get("event_id")) for event in group if event.get("event_id")})
-        )
-        projects = sorted(
-            {str(event.get("project_id")) for event in group if event.get("project_id")}
-        )
+        evidence_ids = tuple(_distinct(group, "event_id"))
+        projects = _distinct(group, "project_id")
         orders = {tuple(event["steps"]) for event in group
                   if isinstance(event.get("steps"), list) and event["steps"]
                   and all(isinstance(step, str) and step.strip() for step in event["steps"])}
@@ -246,26 +254,22 @@ def build_workflow_records(events: Iterable[dict[str, Any]]) -> list[dict[str, A
 
 
 def build_relationship_candidates(
-    events: Iterable[dict[str, Any]], *, min_projects: int = 2
+    events: Iterable[dict[str, Any]], *, min_projects: int = _RELATIONSHIP_MIN_PROJECTS
 ) -> list[RelationshipCandidate]:
+    return _relationships(_durable_events(events), min_projects)
+
+
+def _relationships(admitted, min_projects: int) -> list[RelationshipCandidate]:
     buckets: dict[str, list[dict[str, Any]]] = {}
-    for event in _durable_events(events):
-        for tag in set(
-            str(tag).strip().casefold() for tag in event.get("tags") or () if str(tag).strip()
-        ):
-            if tag in TRANSPORT_TAGS:
-                continue
+    for event in admitted:
+        for tag in _topics(event):
             buckets.setdefault(tag, []).append(event)
     candidates: list[RelationshipCandidate] = []
     for tag, group in buckets.items():
-        projects = sorted(
-            {str(event.get("project_id")) for event in group if event.get("project_id")}
-        )
+        projects = _distinct(group, "project_id")
         if len(projects) < min_projects:
             continue
-        evidence_ids = tuple(
-            sorted({str(event.get("event_id")) for event in group if event.get("event_id")})
-        )
+        evidence_ids = tuple(_distinct(group, "event_id"))
         candidates.append(
             RelationshipCandidate(
                 candidate_id=_candidate_id("relationship", tag, "cross-project"),
@@ -294,11 +298,8 @@ def _existing_candidate_path(
     matches: list[tuple[int, Path]] = []
     priority = {"rejected": 0, "corrected": 1, "accepted": 2, "pending_review": 3}
     for path in sorted((root / CANDIDATES_DIR).glob("*.json")):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(payload, dict) or payload.get("kind") != candidate.kind:
+        payload = read_optional_object(path)
+        if payload is None or payload.get("kind") != candidate.kind:
             continue
         if payload.get("semantic_topic"):
             same = (
@@ -326,11 +327,8 @@ def save_candidate(root: Path, candidate: WorkflowCandidate | RelationshipCandid
     # the same evidence again, but it must not reset accept/reject/corrected
     # state or replace the user's correction with a fresh timestamp.
     if target.is_file():
-        try:
-            existing = json.loads(target.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            existing = None
-        if isinstance(existing, dict) and existing.get("state") in {
+        existing = read_optional_object(target)
+        if existing is not None and existing.get("state") in {
             "pending_review",
             "accepted",
             "rejected",
@@ -361,16 +359,9 @@ def save_candidate(root: Path, candidate: WorkflowCandidate | RelationshipCandid
 
 
 def generate_candidates(root: Path, events: Iterable[dict[str, Any]]) -> list[Path]:
-    # Both builders need the same evidence.  Materialize one-shot iterators
-    # once so a generator cannot silently starve relationship synthesis.
-    evidence = tuple(events)
-    paths: list[Path] = []
-    for candidate in [
-        *build_workflow_candidates(evidence),
-        *build_relationship_candidates(evidence),
-    ]:
-        paths.append(save_candidate(root, candidate))
-    return paths
+    admitted = _durable_events(events)
+    candidates = [*_workflows(admitted, _WORKFLOW_MIN_COUNT), *_relationships(admitted, _RELATIONSHIP_MIN_PROJECTS)]
+    return [save_candidate(root, candidate) for candidate in candidates]
 
 
 def seed_analysis_candidates(root: Path, events: Iterable[dict[str, Any]]) -> list[Path]:
@@ -422,11 +413,8 @@ def load_accepted(root: Path) -> list[dict[str, Any]]:
         return []
     accepted: list[dict[str, Any]] = []
     for path in sorted(base.glob("*.json")):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(payload, dict) and payload.get("state") == "accepted":
+        payload = read_optional_object(path)
+        if payload is not None and payload.get("state") == "accepted":
             accepted.append(payload)
     return accepted
 

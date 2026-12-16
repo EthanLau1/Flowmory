@@ -556,155 +556,52 @@ def prepare_runtime_layout(root: Path, *, home: Path | None = None) -> Path:
 
 def default_source_groups(*, home: Path | None = None) -> tuple[SourceGroupSpec, ...]:
     home = home if home is not None else _home()
-    app_support = home / "Library" / "Application Support"
-    return (
-        SourceGroupSpec(
-            key="codex",
-            title="Codex",
-            target_page="wiki/entities/codex.md",
-            tags=("entity", "tool", "codex", "cli"),
-            sources=(
-                SourceFileSpec(home / ".codex" / "AGENTS.md", "AGENTS.md"),
-                SourceFileSpec(home / ".codex" / "memories" / "MEMORY.md", "MEMORY.md"),
-                SourceFileSpec(home / ".codex" / "memories" / "memory_summary.md", "memory_summary.md"),
-                SourceFileSpec(
-                    home / ".codex" / "memories" / "extensions" / "ad_hoc" / "notes",
-                    "ad_hoc_notes",
-                ),
-            ),
-        ),
-        SourceGroupSpec(
-            key="claude-code",
-            title="Claude Code",
-            target_page="wiki/entities/claude-code.md",
-            tags=("entity", "tool", "claude-code", "cli"),
-            sources=(
-                SourceFileSpec(home / ".claude" / "CLAUDE.md", "global-CLAUDE.md"),
-                SourceFileSpec(home / ".claude" / "settings.json", "settings.json"),
-            ),
-        ),
-        SourceGroupSpec(
-            key="cursor",
-            title="Cursor",
-            target_page="wiki/entities/cursor.md",
-            tags=("entity", "tool", "cursor", "ide"),
-            sources=(
-                SourceFileSpec(home / ".cursor" / "memory" / "MEMORY.md", "MEMORY.md"),
-                SourceFileSpec(home / ".cursor" / "memory-hook.json", "memory-hook.json"),
-                SourceFileSpec(home / ".cursor" / "ide_state.json", "ide_state.json"),
-            ),
-        ),
-        SourceGroupSpec(
-            key="opencode",
-            title="OpenCode",
-            target_page="wiki/entities/opencode.md",
-            tags=("entity", "tool", "opencode", "cli"),
-            sources=(
-                SourceFileSpec(home / ".config" / "opencode" / "AGENTS.md", "AGENTS.md"),
-                SourceFileSpec(home / ".config" / "opencode" / "memory" / "MEMORY.md", "MEMORY.md"),
-                SourceFileSpec(
-                    home / ".config" / "opencode" / "memory" / "user-profile.md",
-                    "user-profile.md",
-                ),
-                SourceFileSpec(
-                    home / ".config" / "opencode" / "memory" / "patterns.md",
-                    "patterns.md",
-                ),
-                SourceFileSpec(home / ".config" / "opencode" / "commands", "commands"),
-                SourceFileSpec(home / ".config" / "opencode" / "README.md", "README.md"),
-                SourceFileSpec(home / ".config" / "opencode" / "VALIDATION_REPORT.md", "VALIDATION_REPORT.md"),
-            ),
-        ),
-        SourceGroupSpec(
-            key="trae-solo",
-            title="Trae Solo",
-            target_page="wiki/entities/trae-solo.md",
-            tags=("entity", "tool", "trae", "ide"),
-            sources=(
-                SourceFileSpec(home / ".traerules", ".traerules"),
-                SourceFileSpec(app_support / "Trae" / "User" / "settings.json", "settings.json"),
-            ),
-        ),
-        SourceGroupSpec(
-            key="github-copilot",
-            title="GitHub Copilot",
-            target_page="wiki/entities/github-copilot.md",
-            tags=("entity", "tool", "copilot", "github", "vscode"),
-            sources=(),
-        ),
-        SourceGroupSpec(
-            key="vscode",
-            title="VSCode",
-            target_page="wiki/entities/vscode.md",
-            tags=("entity", "tool", "vscode", "ide"),
-            sources=(
-                SourceFileSpec(home / ".vscode" / "memory" / "MEMORY.md", "MEMORY.md"),
-                SourceFileSpec(home / ".vscode" / "memory" / "WORKFLOW.md", "WORKFLOW.md"),
-                SourceFileSpec(home / ".vscode" / "memory" / "HIERARCHICAL_MEMORY_SYSTEM.md", "HIERARCHICAL_MEMORY_SYSTEM.md"),
-                SourceFileSpec(app_support / "Code" / "User" / "settings.json", "settings.json"),
-            ),
-        ),
-        SourceGroupSpec(
-            key="kiro",
-            title="Kiro",
-            target_page="wiki/entities/kiro.md",
-            tags=("entity", "tool", "kiro", "ide"),
-            sources=(
-                SourceFileSpec(home / ".kiro" / "steering", "global-steering"),
-                SourceFileSpec(home / ".kiro" / "specs", "global-specs"),
-                SourceFileSpec(app_support / "Kiro" / "User" / "settings.json", "settings.json"),
-            ),
-        ),
-        SourceGroupSpec(
-            key="antigravity",
-            title="Antigravity",
-            target_page="wiki/entities/antigravity.md",
-            tags=("entity", "tool", "antigravity", "ide"),
-            sources=(
-                SourceFileSpec(home / ".agents" / "AGENTS.md", "home-AGENTS.md"),
-                SourceFileSpec(home / ".agents" / "GLOBAL.md", "home-GLOBAL.md"),
-            ),
-        ),
-        SourceGroupSpec(
-            key="minimax",
-            title="MiniMax",
-            target_page="wiki/entities/minimax.md",
-            tags=("entity", "tool", "minimax", "agent"),
-            sources=(
-                SourceFileSpec(home / ".minimax" / "config.yaml", "config.yaml"),
-                SourceFileSpec(home / ".minimax" / "agents", "agents"),
-                SourceFileSpec(home / ".minimax" / "skills", "skills"),
-                SourceFileSpec(home / ".minimax" / "recovery.json", "recovery.json"),
-            ),
-        ),
-        SourceGroupSpec(
-            key="shell",
-            title="Shell",
-            target_page="wiki/entities/shell.md",
-            tags=("entity", "tool", "shell", "zsh"),
-            sources=(
-                SourceFileSpec(home / ".zshrc", ".zshrc"),
-                SourceFileSpec(home / ".zprofile", ".zprofile"),
-                SourceFileSpec(home / ".zshenv", ".zshenv"),
-                SourceFileSpec(home / ".config" / "shell", "shell-config"),
-                SourceFileSpec(home / ".config" / "zsh", "zsh-config"),
-                SourceFileSpec(home / ".shell-memory.md", "shell-memory.md"),
-            ),
-        ),
-        SourceGroupSpec(
-            key="gemini-cli",
-            title="Gemini CLI",
-            target_page="wiki/entities/gemini-cli.md",
-            tags=("entity", "tool", "gemini-cli", "cli"),
-            sources=(
-                # Keep the default source bounded to the user-maintained
-                # instruction contract; conversation databases stay out of
-                # automatic harvesting.
-                SourceFileSpec(home / ".gemini" / "GEMINI.md", "GEMINI.md"),
-            ),
-        ),
-    )
+    def group(key: str, title: str, surface: str, *files: str | tuple[str, str],
+              tags: tuple[str, ...] = ()) -> SourceGroupSpec:
+        sources = []
+        for spec in files:
+            relative, label = spec if isinstance(spec, tuple) else (spec, Path(spec).name)
+            sources.append(SourceFileSpec(home / relative, label))
+        return SourceGroupSpec(key, title, f"wiki/entities/{key}.md",
+                               ("entity", "tool", *(tags or (key, surface))), tuple(sources))
 
+    return (
+        group("codex", "Codex", "cli",
+              ".codex/AGENTS.md", ".codex/memories/MEMORY.md", ".codex/memories/memory_summary.md",
+              (".codex/memories/extensions/ad_hoc/notes", "ad_hoc_notes")),
+        group("claude-code", "Claude Code", "cli",
+              (".claude/CLAUDE.md", "global-CLAUDE.md"), ".claude/settings.json"),
+        group("cursor", "Cursor", "ide",
+              ".cursor/memory/MEMORY.md", ".cursor/memory-hook.json", ".cursor/ide_state.json"),
+        group("opencode", "OpenCode", "cli",
+              ".config/opencode/AGENTS.md", ".config/opencode/memory/MEMORY.md",
+              ".config/opencode/memory/user-profile.md", ".config/opencode/memory/patterns.md",
+              ".config/opencode/commands", ".config/opencode/README.md",
+              ".config/opencode/VALIDATION_REPORT.md"),
+        group("trae-solo", "Trae Solo", "ide",
+              ".traerules", "Library/Application Support/Trae/User/settings.json",
+              tags=('trae', 'ide')),
+        group("github-copilot", "GitHub Copilot", "vscode",
+              tags=('copilot', 'github', 'vscode')),
+        group("vscode", "VSCode", "ide",
+              ".vscode/memory/MEMORY.md", ".vscode/memory/WORKFLOW.md",
+              ".vscode/memory/HIERARCHICAL_MEMORY_SYSTEM.md",
+              "Library/Application Support/Code/User/settings.json"),
+        group("kiro", "Kiro", "ide",
+              (".kiro/steering", "global-steering"), (".kiro/specs", "global-specs"),
+              "Library/Application Support/Kiro/User/settings.json"),
+        group("antigravity", "Antigravity", "ide",
+              (".agents/AGENTS.md", "home-AGENTS.md"), (".agents/GLOBAL.md", "home-GLOBAL.md")),
+        group("minimax", "MiniMax", "agent",
+              ".minimax/config.yaml", ".minimax/agents", ".minimax/skills",
+              ".minimax/recovery.json"),
+        group("shell", "Shell", "zsh",
+              ".zshrc", ".zprofile", ".zshenv", (".config/shell", "shell-config"),
+              (".config/zsh", "zsh-config"), (".shell-memory.md", "shell-memory.md")),
+        # Only user-maintained instructions, never conversation databases.
+        group("gemini-cli", "Gemini CLI", "cli",
+              ".gemini/GEMINI.md"),
+    )
 
 
 def _configured_source_groups_path(root: Path) -> Path:

@@ -232,17 +232,20 @@ def _run_cycle_stages(root: Path) -> CycleRunReport:
     degraded: list[str] = []
     errors: list[str] = []
     code = 0
-    # This intake is independent of every host collector/hook below. A host's
-    # unavailable callback cannot prevent file-based workflow/memory/skills fusion.
+
+    def failed(name: str, exc: Exception, *, stage: str | None = None) -> None:
+        degraded.append(name)
+        errors.append(f"{name}: {exc}")
+        stages.append(StageResult(name=stage or name, status="degraded", error=str(exc)))
+
+    # File intake remains independent of host callbacks.
     try:
         from flowmory.collection import collect
         result = collect(root)
         stages.append(StageResult(name="independent-collection", status=result['status'],
                                   detail=json.dumps(result)))
     except Exception as exc:
-        degraded.append("independent-collection")
-        errors.append(f"independent-collection: {exc}")
-        stages.append(StageResult(name="independent-collection", status="degraded", error=str(exc)))
+        failed("independent-collection", exc)
     registry = ToolRegistry.load(root)
     for kind, modules in (
         ("collector", _adapter_modules_for(root)),
@@ -257,24 +260,12 @@ def _run_cycle_stages(root: Path) -> CycleRunReport:
             if adapter_rc:
                 degraded.append(name)
                 errors.append(detail)
-            sources.append(
-                SourceResult(
-                    name=source_name,
-                    status="degraded" if adapter_rc else "ok",
-                    detail=detail,
-                    error=detail if adapter_rc else "",
-                )
-            )
+            sources.append(SourceResult(name=source_name, status="degraded" if adapter_rc else "ok",
+                                        detail=detail, error=detail if adapter_rc else ""))
 
     shell_rc = _sweep_shell_events(root)
-    sources.append(
-        SourceResult(
-            name="shell",
-            status="degraded" if shell_rc else "ok",
-            detail="shell lifecycle sweep",
-            error="shell sweep failed" if shell_rc else "",
-        )
-    )
+    sources.append(SourceResult(name="shell", status="degraded" if shell_rc else "ok",
+                                detail="shell lifecycle sweep", error="shell sweep failed" if shell_rc else ""))
     if shell_rc:
         degraded.append("shell")
         errors.append("shell sweep failed")
@@ -319,9 +310,7 @@ def _run_cycle_stages(root: Path) -> CycleRunReport:
             )
         )
     except Exception as exc:  # noqa: BLE001
-        degraded.append("project-rebuild")
-        errors.append(f"project-rebuild: {exc}")
-        stages.append(StageResult(name="project-rebuild", status="degraded", error=str(exc)))
+        failed("project-rebuild", exc)
 
     try:
         # Revoking derived approvals is deterministic source lifecycle work,
@@ -338,9 +327,7 @@ def _run_cycle_stages(root: Path) -> CycleRunReport:
             )
         )
     except Exception as exc:  # noqa: BLE001
-        degraded.append("candidate-synthesis")
-        errors.append(f"candidate-synthesis: {exc}")
-        stages.append(StageResult(name="candidate-synthesis", status="degraded", error=str(exc)))
+        failed("candidate-synthesis", exc)
 
     # Rule organization never creates or schedules model-analysis work.
     # Historical candidates remain available through the compatibility readers.
@@ -381,9 +368,7 @@ def _run_cycle_stages(root: Path) -> CycleRunReport:
         stages.append(StageResult(name="context-smoke", status="ok" if context_ok else "degraded"))
     except Exception as exc:  # noqa: BLE001
         context_ok = False
-        degraded.append("context")
-        errors.append(f"context: {exc}")
-        stages.append(StageResult(name="context-smoke", status="degraded", error=str(exc)))
+        failed("context", exc, stage="context-smoke")
 
     quality_warning = not bool(watch.audit.ok) or not context_ok
     if quality_warning:
@@ -395,17 +380,13 @@ def _run_cycle_stages(root: Path) -> CycleRunReport:
         export_report = write_ai_exports(root)
         stages.append(StageResult(name="exports", status="ok", detail=f"pages={export_report.pages}"))
     except Exception as exc:  # noqa: BLE001
-        degraded.append("exports")
-        errors.append(f"exports: {exc}")
-        stages.append(StageResult(name="exports", status="degraded", error=str(exc)))
+        failed("exports", exc)
 
     try:
         write_global_adapters(root)
         stages.append(StageResult(name="adapter-render", status="ok"))
     except Exception as exc:  # noqa: BLE001
-        degraded.append("adapter-render")
-        errors.append(f"adapter-render: {exc}")
-        stages.append(StageResult(name="adapter-render", status="degraded", error=str(exc)))
+        failed("adapter-render", exc)
 
     raw_events = root / "raw" / "events" / "inbox"
     raw_writable = True
@@ -418,15 +399,10 @@ def _run_cycle_stages(root: Path) -> CycleRunReport:
         code = max(code, 1)
         errors.append("raw evidence inbox is not writable")
 
-    processed_count = _ingest_count(ingest, "processed_count", "processed")
-    rejected_count = _ingest_count(ingest, "rejected_count", "rejected")
-    failed_count = _ingest_count(ingest, "failed_count", "failed")
-    counts = {
-        "processed": processed_count,
-        "accepted": processed_count,
-        "rejected": rejected_count,
-        "failed": failed_count,
-    }
+    processed = _ingest_count(ingest, "processed_count", "processed")
+    counts = {"processed": processed, "accepted": processed,
+              "rejected": _ingest_count(ingest, "rejected_count", "rejected"),
+              "failed": _ingest_count(ingest, "failed_count", "failed")}
     audit_report = watch.audit if isinstance(watch.audit, AuditReport) else None
     return CycleRunReport(
         code=code,

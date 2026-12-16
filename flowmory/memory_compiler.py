@@ -24,7 +24,7 @@ from typing import Any, Iterable, Literal
 
 from flowmory import lockfile
 from flowmory.privacy import SECRET_PATTERNS
-from flowmory.state_io import now_iso as _now
+from flowmory.state_io import read_optional_object, now_iso as _now
 
 ANALYSIS_DIR = Path("state/analysis/candidates")
 TRANSITIONS_DIR = Path("state/analysis/transitions")
@@ -322,11 +322,8 @@ def load_candidate(root: Path, candidate_id: str) -> Candidate | None:
     path = _candidate_path(root, candidate_id)
     if not path.is_file():
         return None
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(payload, dict):
+    payload = read_optional_object(path)
+    if payload is None:
         return None
     return Candidate.from_dict(payload)
 
@@ -515,11 +512,8 @@ def refresh_analysis_drafts(root: Path) -> dict[str, Any]:
     report: dict[str, Any] = {"updated": [], "inactive": [], "unchanged": [], "errors": []}
     existing: dict[Path, dict[str, Any]] = {}
     for path in sorted(base.glob("*.json")):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(payload, dict) and payload.get("generator") == generator:
+        payload = read_optional_object(path)
+        if payload is not None and payload.get("generator") == generator:
             existing[path] = payload
     targets = {
         base / f"project-{hashlib.sha256(pid.encode()).hexdigest()[:20]}.json": pid
@@ -1013,11 +1007,8 @@ def _load_processed_event_index(root: Path) -> dict[str, dict[str, Any]]:
     if not base.is_dir():
         return index
     for path in base.rglob("*.json"):
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if isinstance(payload, dict) and payload.get("event_id"):
+        payload = read_optional_object(path)
+        if payload is not None and payload.get("event_id"):
             index[str(payload["event_id"])] = payload
     return index
 
@@ -1028,11 +1019,8 @@ def _retry_path(root: Path, candidate_id: str) -> Path:
 
 def _retry_state(root: Path, candidate_id: str) -> dict[str, Any]:
     path = _retry_path(root, candidate_id)
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {"attempts": 0}
-    return payload if isinstance(payload, dict) else {"attempts": 0}
+    payload = read_optional_object(path)
+    return payload if payload is not None else {"attempts": 0}
 
 
 def _save_retry_state(root: Path, candidate_id: str, payload: dict[str, Any]) -> None:

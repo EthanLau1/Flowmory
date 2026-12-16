@@ -6,7 +6,7 @@ import {
   saveAutoBackupPolicy,
   type AutoBackupStatus,
 } from './api/item4';
-import { displayMessage, errorMessage, type Language, type UiMessage } from './i18n';
+import { displayMessage, type Language, type UiMessage } from './i18n';
 
 interface Props {
   language: Language;
@@ -21,23 +21,17 @@ export default function AutoBackupCard({ language, token, vaultReady, onBackupCr
   const [enabled, setEnabled] = useState(false);
   const [intervalHours, setIntervalHours] = useState(24);
   const [retentionCount, setRetentionCount] = useState(7);
-  const { contextVersion, busy, setBusy, error, setError, runAction } = usePanelAction();
+  const { read, contextVersion, busy, setBusy, error, setError, runAction } = usePanelAction();
   const [notice, setNotice] = useState<UiMessage>('');
 
   async function refresh(keepError = false) {
     if (!token) return;
-    const ctx = contextVersion.current;
-    if (!keepError) setError('');
-    try {
-      const res = await fetchAutoBackupStatus(token);
-      if (ctx !== contextVersion.current) return;
+    return read(() => fetchAutoBackupStatus(token), res => {
       setStatus(res);
       setEnabled(res.policy.enabled);
       setIntervalHours(res.policy.interval_hours);
       setRetentionCount(res.policy.retention_count);
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(previous => keepError && previous ? previous : errorMessage(err));
-    }
+    }, { keepError });
   }
 
   useEffect(() => {

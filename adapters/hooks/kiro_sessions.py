@@ -8,7 +8,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from flowmory import lifecycle
-from adapters.hooks._common import host_results, load_session_json, seen_session_events
+from adapters.hooks._common import observe_once, host_results, load_session_json, seen_session_events
 
 
 def observe(root: Path, sessions_root: Path, seen: set[str], *, settle_seconds: float) -> None:
@@ -27,15 +27,7 @@ def observe(root: Path, sessions_root: Path, seen: set[str], *, settle_seconds: 
             if not session_id or not workspace:
                 continue
             start_key = f"start:{index_path.parent.name}:{session_id}"
-            if start_key not in seen:
-                lifecycle.start(
-                    root,
-                    tool="kiro",
-                    project_path=workspace,
-                    session_id=session_id,
-                    source="watcher-observed",
-                )
-                seen.add(start_key)
+            observe_once(seen, start_key, lifecycle.start, root, 'kiro', workspace, session_id)
 
             session_path = index_path.parent / f"{session_id}.json"
             try:

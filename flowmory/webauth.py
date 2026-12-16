@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Any, Iterator
 
 from flowmory import key_store
-from flowmory.gateway import ApiError
+from flowmory.api_error import ApiError
 
 AUTH_FILE = "state/wallet-auth.json"
 NONCE_TTL = 300

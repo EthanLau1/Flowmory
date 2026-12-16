@@ -15,7 +15,7 @@ import {
   type ReleasesListResponse,
   type RollbackPreviewResponse,
 } from './api/releases';
-import { displayMessage, errorMessage, type Language, type UiMessage } from './i18n';
+import { displayMessage, type Language, type UiMessage } from './i18n';
 
 interface Props {
   language: Language;
@@ -28,9 +28,8 @@ interface Props {
 export default function ReleaseVersionPanel({ language, token, projectId, activeReleaseId, onRollbackApplied }: Props) {
   const L = (zh: string, en: string) => (language === 'zh' ? zh : en);
   const [data, setData] = useState<ReleasesListResponse | null>(null);
-  const [loading, setLoading] = useState(false);
   const {
-    contextVersion, busy: rollbackBusy, setBusy: setRollbackBusy, error, setError, runAction,
+    read, loading, setLoading, invalidate, contextVersion, busy: rollbackBusy, setBusy: setRollbackBusy, error, setError, runAction,
   } = usePanelAction();
   const [statusMsg, setStatusMsg] = useState<UiMessage>('');
 
@@ -44,24 +43,14 @@ export default function ReleaseVersionPanel({ language, token, projectId, active
   const [archiveItems, setArchiveItems] = useState<ArchiveItem[] | null>(null);
   const [ledgerEntries, setLedgerEntries] = useState<ChangeLedgerEntry[] | null>(null);
 
-  const loadRequest = useRef(0);
-  const diffRequest = useRef(0);
-  const archiveRequest = useRef(0);
-  const ledgerRequest = useRef(0);
   const archiveOpen = useRef(false);
   const ledgerOpen = useRef(false);
 
   async function refresh() {
     if (!token) return;
-    const ctx = contextVersion.current;
-    const reqId = ++loadRequest.current;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetchReleases(token, projectId);
-      if (ctx !== contextVersion.current || reqId !== loadRequest.current) return;
+    return read(() => fetchReleases(token, projectId), res => {
       setData(res);
-      ++diffRequest.current;
+      invalidate('diff');
       setDiff(null);
       setDiffBusy(false);
       const comparable = res.releases.filter(r => r.comparable && !r.cold_archived);
@@ -72,19 +61,11 @@ export default function ReleaseVersionPanel({ language, token, projectId, active
         setToId(comparable[0].release_id);
         setFromId(comparable[0].release_id);
       }
-    } catch (err) {
-      if (ctx === contextVersion.current && reqId === loadRequest.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current && reqId === loadRequest.current) setLoading(false);
-    }
+    });
   }
 
   useEffect(() => {
     ++contextVersion.current;
-    ++loadRequest.current;
-    ++diffRequest.current;
-    ++archiveRequest.current;
-    ++ledgerRequest.current;
     setData(null);
     setDiff(null);
     setDiffBusy(false);
@@ -102,19 +83,8 @@ export default function ReleaseVersionPanel({ language, token, projectId, active
 
   async function runDiff() {
     if (!token || !fromId || !toId) return;
-    const ctx = contextVersion.current;
-    const reqId = ++diffRequest.current;
-    setDiffBusy(true);
-    setError('');
-    try {
-      const res = await fetchReleaseDiff(token, fromId, toId, projectId);
-      if (ctx !== contextVersion.current || reqId !== diffRequest.current) return;
-      setDiff(res);
-    } catch (err) {
-      if (ctx === contextVersion.current && reqId === diffRequest.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current && reqId === diffRequest.current) setDiffBusy(false);
-    }
+    return read(() => fetchReleaseDiff(token, fromId, toId, projectId), setDiff,
+      { resource: 'diff', pending: setDiffBusy });
   }
 
   async function handlePreviewRollback(targetId: string) {
@@ -156,28 +126,14 @@ export default function ReleaseVersionPanel({ language, token, projectId, active
 
   async function loadArchive() {
     if (!token) return;
-    const ctx = contextVersion.current;
-    const reqId = ++archiveRequest.current;
-    try {
-      const res = await fetchFilteredArchive(token, projectId);
-      if (ctx !== contextVersion.current || reqId !== archiveRequest.current) return;
-      setArchiveItems(res.items);
-    } catch (err) {
-      if (ctx === contextVersion.current && reqId === archiveRequest.current) setError(errorMessage(err));
-    }
+    return read(() => fetchFilteredArchive(token, projectId), res => setArchiveItems(res.items),
+      { resource: 'archive', clearError: false });
   }
 
   async function loadLedger() {
     if (!token) return;
-    const ctx = contextVersion.current;
-    const reqId = ++ledgerRequest.current;
-    try {
-      const res = await fetchFilteredChangeLedger(token, projectId);
-      if (ctx !== contextVersion.current || reqId !== ledgerRequest.current) return;
-      setLedgerEntries(res.entries);
-    } catch (err) {
-      if (ctx === contextVersion.current && reqId === ledgerRequest.current) setError(errorMessage(err));
-    }
+    return read(() => fetchFilteredChangeLedger(token, projectId), res => setLedgerEntries(res.entries),
+      { resource: 'ledger', clearError: false });
   }
 
   function renderBucket(title: string, bucket: DiffBucket) {

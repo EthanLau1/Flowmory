@@ -16,7 +16,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from flowmory import lifecycle
-from adapters.hooks._common import host_results
+from adapters.hooks._common import observe_once, host_results
 
 
 def _workspace_path(path: Path) -> str | None:
@@ -141,16 +141,9 @@ def _observe_workspace_storage(
                 # VS Code's transcript format has no idle event. A settled
                 # transcript is the strongest local observation available.
                 idle_key = f"transcript-idle:{transcript}:{stat.st_mtime_ns}"
-                if stat.st_mtime <= cutoff and idle_key not in seen:
-                    lifecycle.stop(
-                        root,
-                        tool="vscode",
-                        project_path=workspace,
-                        session_id=session_id,
-                        task="VS Code Copilot transcript observed idle",
-                        source="watcher-observed",
-                    )
-                    seen.add(idle_key)
+                if stat.st_mtime <= cutoff:
+                    observe_once(seen, idle_key, lifecycle.stop, root, 'vscode', workspace, session_id,
+                                 task='VS Code Copilot transcript observed idle')
 
 
 def _observe_boundary(

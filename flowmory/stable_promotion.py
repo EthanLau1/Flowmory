@@ -31,6 +31,8 @@ from flowmory import lockfile
 from flowmory.analysis import _parse_frontmatter, _split_csv_list
 from flowmory.project_memory import classify_event, load_processed_events
 
+from flowmory.state_io import read_optional_object
+
 
 BLOCKED_PROMOTION_TAGS = frozenset(
     {
@@ -494,11 +496,8 @@ def revalidate_promotions(root: Path, *, actor: str = "memory-compiler") -> dict
         events = [event for _, event in load_processed_events(root)]
         review_states: dict[str, list[dict]] = {}
         for path in sorted((root / "state/analysis/candidates").glob("*.json")):
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if isinstance(payload, dict) and isinstance(payload.get("claim"), str):
+            payload = read_optional_object(path)
+            if payload is not None and isinstance(payload.get("claim"), str):
                 review_states.setdefault(stable_claim_key(payload["claim"]), []).append(payload)
         for path, metadata in pages:
             evaluated = evaluate_promotion(

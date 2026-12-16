@@ -17,6 +17,8 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from flowmory.state_io import atomic_write_json, read_optional_object
+
 INDEX_FILENAME = "event-index.json"
 
 
@@ -72,24 +74,15 @@ def load_event_index(root: Path) -> dict[str, dict[str, Any]]:
     path = index_path(root)
     if not path.is_file():
         return {}
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    if not isinstance(data, dict):
+    data = read_optional_object(path, strict_text=True)
+    if data is None:
         return {}
     return {str(k): v for k, v in data.items() if isinstance(v, dict)}
 
 
 def save_event_index(root: Path, index: dict[str, dict[str, Any]]) -> Path:
     path = index_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(
-        json.dumps(index, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    tmp.replace(path)
+    atomic_write_json(path, index, newline=False)
     return path
 
 
@@ -202,11 +195,8 @@ def find_duplicate(root: Path, event: dict[str, Any]) -> DedupDecision:
     incoming_key = dedup_key(event)
     for bucket in ("inbox", "processed"):
         for path in list_events(root, bucket):
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            if not isinstance(payload, dict) or payload.get("event_id") == event.get("event_id"):
+            payload = read_optional_object(path, strict_text=True)
+            if payload is None or payload.get("event_id") == event.get("event_id"):
                 continue
             if dedup_key(payload) == incoming_key:
                 return DedupDecision(

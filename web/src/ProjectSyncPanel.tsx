@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { usePanelAction } from './usePanelAction';
 import {
   confirmProjectSync,
@@ -21,36 +21,19 @@ interface Props {
 export default function ProjectSyncPanel({ language, token, refreshTrigger = 0 }: Props) {
   const L = (zh: string, en: string) => (language === 'zh' ? zh : en);
   const [data, setData] = useState<ProjectSyncStatusResponse | null>(null);
-  const [loading, setLoading] = useState(false);
-  const { contextVersion, busy, setBusy, error, setError, runAction } = usePanelAction();
+  const { read, loading, setLoading, contextVersion, busy, setBusy, error, setError, runAction } = usePanelAction();
   const [statusMsg, setStatusMsg] = useState<UiMessage>('');
 
   const [selectedTargets, setSelectedTargets] = useState<Record<string, string[]>>({});
   const [preview, setPreview] = useState<{ projectPath: string; targets: string[]; data: ProjectSyncPreviewResponse } | null>(null);
 
-  const statusRequest = useRef(0);
-
   async function refresh() {
     if (!token) return;
-    const ctx = contextVersion.current;
-    const requestId = ++statusRequest.current;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetchProjectSyncStatus(token);
-      if (ctx === contextVersion.current && requestId === statusRequest.current) {
-        setData(res);
-        setPreview(current => current && res.projects.some(project => project.project_path === current.projectPath
-          && project.status !== 'not_approved') ? current : null);
-      }
-    } catch (err) {
-      if (ctx === contextVersion.current && requestId === statusRequest.current) {
-        setData(null);
-        setError(errorMessage(err));
-      }
-    } finally {
-      if (ctx === contextVersion.current && requestId === statusRequest.current) setLoading(false);
-    }
+    return read(() => fetchProjectSyncStatus(token), res => {
+      setData(res);
+      setPreview(current => current && res.projects.some(project => project.project_path === current.projectPath
+        && project.status !== 'not_approved') ? current : null);
+    }, { onFailure: () => setData(null) });
   }
 
   useEffect(() => {

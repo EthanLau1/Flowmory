@@ -16,7 +16,7 @@ from typing import Any, Iterable, Mapping
 
 from flowmory.privacy import redact_text
 from flowmory.runtime_lock import runtime_locked
-from flowmory.state_io import atomic_write_json, now_iso as _now
+from flowmory.state_io import read_optional_object, atomic_write_json, now_iso as _now
 
 
 HANDOFFS_DIR = Path("state/handoffs")
@@ -179,11 +179,8 @@ def load_active(root: Path, *, project_id: str) -> HandoffPacket | None:
     path = _active_path(root, project_id=project_id)
     if not path.is_file():
         return None
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(payload, dict) or payload.get("project_id") != project_id:
+    payload = read_optional_object(path)
+    if payload is None or payload.get("project_id") != project_id:
         return None
     return _safe_packet(HandoffPacket.from_dict(payload))
 
@@ -196,11 +193,8 @@ def list_handoffs(root: Path, *, project_id: str | None = None) -> tuple[Handoff
     for path in sorted(base.glob("*.json")):
         if path.name == ACTIVE_POINTER or path.name.startswith("active-"):
             continue
-        try:
-            payload = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(payload, dict):
+        payload = read_optional_object(path)
+        if payload is None:
             continue
         packet = _safe_packet(HandoffPacket.from_dict(payload))
         if project_id is not None and packet.project_id != project_id:
@@ -430,11 +424,8 @@ def close_handoff(root: Path, *, handoff_id: str) -> HandoffPacket:
     atomic_write_json(path, packet.to_dict())
     active_path = _active_path(root, project_id=packet.project_id)
     if active_path.is_file():
-        try:
-            current = json.loads(active_path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            current = None
-        if isinstance(current, dict) and current.get("handoff_id") == handoff_id:
+        current = read_optional_object(active_path)
+        if current is not None and current.get("handoff_id") == handoff_id:
             active_path.unlink()
     return _safe_packet(packet)
 

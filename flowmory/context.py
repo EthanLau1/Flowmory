@@ -21,6 +21,8 @@ from flowmory.memory_federation import load_published_memory
 from flowmory.structured_candidates import load_accepted
 from flowmory.runtime_lock import runtime_read_locked
 
+from flowmory.state_io import read_optional_object
+
 
 CONTEXT_LIMITS = {
     "global_rules": 6,
@@ -47,11 +49,8 @@ def _parse_iso(value: str | None) -> datetime | None:
 
 
 def _runtime_snapshot(root: Path) -> dict[str, Any]:
-    try:
-        payload = json.loads((root / "state/health.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return {}
-    if not isinstance(payload, dict) or payload.get("status") not in {"healthy", "degraded", "failed"}:
+    payload = read_optional_object(root / 'state/health.json')
+    if payload is None or payload.get("status") not in {"healthy", "degraded", "failed"}:
         return {}
     checked = _parse_iso(str(payload.get("checked_at") or ""))
     if checked is None:
@@ -112,11 +111,8 @@ def _project_context_sections(root: Path, text: str, project_id: str) -> tuple[d
                     matches.append(path)
         if unsafe or len(matches) != 1 or matches[0].parent.parent.name == "processed":
             continue
-        try:
-            event = json.loads(matches[0].read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if (isinstance(event, dict) and event.get("event_id") == event_id
+        event = read_optional_object(matches[0])
+        if (event is not None and event.get("event_id") == event_id
                 and event.get("project_id") == project_id
                 and all(event.get(key) in (None, owner_id) for key in ("owner_id", "user_id"))):
             hidden.add(event_id)

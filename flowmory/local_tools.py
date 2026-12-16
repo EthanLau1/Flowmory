@@ -25,6 +25,8 @@ from flowmory import hub_service
 from flowmory.runtime_lock import runtime_locked, runtime_read_locked
 from flowmory.tool_registry import ToolRegistry
 
+from flowmory.state_io import read_optional_object
+
 MANUAL_FILE = Path("state/manual-tools.json")
 RECEIPTS_DIR = Path("state/receipts/tools")
 _LOCK = threading.RLock()
@@ -616,11 +618,8 @@ def restore_binding_plan_job_id(root: Path, plan_hash: str) -> str | None:
     path = _state_file(root.resolve(), PLANS_DIR / f"{plan_hash}.json")
     if not path.is_file():
         return None
-    try:
-        plan = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    if not isinstance(plan, dict) or plan.get("plan_hash") != plan_hash:
+    plan = read_optional_object(path, strict_text=True)
+    if plan is None or plan.get("plan_hash") != plan_hash:
         return None
     job_id = plan.get("restore_job_id")
     if isinstance(job_id, str) and job_id:

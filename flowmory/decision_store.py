@@ -139,7 +139,7 @@ def reconcile_local_state(root, incoming):
 
 
 def authorized(root):
-    from flowmory.unified_products import _workspace_bindings
+    from flowmory.memory_federation import _workspace_bindings
     return {path: pid for path, pid in _workspace_bindings(root).items()
             if Path(path).is_dir() and str(Path(path).resolve()) == path}
 

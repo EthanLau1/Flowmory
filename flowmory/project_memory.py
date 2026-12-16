@@ -27,6 +27,8 @@ from typing import Any, Iterable, Literal
 from flowmory.privacy import SECRET_PATTERNS
 from flowmory.runtime_lock import runtime_locked
 
+from flowmory.state_io import read_optional_object
+
 
 def timestamp_key(value: str) -> datetime:
     """Compare instants across native host timezone spellings; legacy naive is UTC."""
@@ -365,20 +367,12 @@ def _legacy_durable_text(event: dict[str, Any], section: str) -> str:
         text = "; ".join(fields["decisions"])
     elif section == "verifications" and fields["verification"]:
         text = "; ".join(fields["verification"])
-    elif section == "bugfixes":
-        text = task or "(bugfix)"
-        if fields["changes"]:
-            text = f"{text} — changes: {'; '.join(fields['changes'])}"
-        if fields["verification"]:
-            text = f"{text} — verified: {'; '.join(fields['verification'])}"
     else:
-        text = task or str(event.get("event_type") or "(no task)")
-        if fields["changes"]:
-            text = f"{text} — changes: {'; '.join(fields['changes'])}"
-        if fields["verification"]:
-            text = f"{text} — verified: {'; '.join(fields['verification'])}"
-        if fields["risks"]:
-            text = f"{text} — risks: {'; '.join(fields['risks'])}"
+        fallback = "(bugfix)" if section == "bugfixes" else str(event.get("event_type") or "(no task)")
+        text = task or fallback
+        for key, label in (("changes", "changes"), ("verification", "verified"), ("risks", "risks")):
+            if fields[key] and not (section == "bugfixes" and key == "risks"):
+                text += f" — {label}: {'; '.join(fields[key])}"
 
     return text[:MAX_ENTRY_CHARS]
 
@@ -404,14 +398,12 @@ def event_entry(
     return section, entry
 
 
+def _empty_sections() -> dict[str, list[ProjectMemoryEntry]]:
+    return {name: [] for name in SECTION_LIMITS}
+
+
 def _read_existing_entries(body: str) -> dict[str, list[ProjectMemoryEntry]]:
-    sections = {
-        "status": [],
-        "decisions": [],
-        "bugfixes": [],
-        "verifications": [],
-        "open_questions": [],
-    }
+    sections = _empty_sections()
     current = None
     for line in body.splitlines():
         if line.startswith("## "):
@@ -491,10 +483,10 @@ def render_project_page(
     last_event_ts = str((last_event or {}).get("timestamp") or "n/a")
     last_task = _display_task((last_event or {}).get("task")) or "(no task recorded)"
 
-    def render_section(name: str, label: str, *, reverse: bool = True) -> str:
+    def render_section(name: str) -> str:
         items = entries.get(name) or []
         # Deterministic ordering: timestamp first, event_id as tiebreaker.
-        ordered = sorted(items, key=lambda e: (timestamp_key(e.timestamp), e.event_id), reverse=reverse)
+        ordered = sorted(items, key=lambda e: (timestamp_key(e.timestamp), e.event_id), reverse=name != "open_questions")
         limit = SECTION_LIMITS.get(name)
         if limit is not None:
             ordered = ordered[:limit]
@@ -508,11 +500,7 @@ def render_project_page(
         last_task=last_task,
         last_event_type=last_event_text,
         last_timestamp=last_event_ts,
-        status_section=render_section("status", "Status", reverse=True),
-        decisions_section=render_section("decisions", "Decisions", reverse=True),
-        bugfixes_section=render_section("bugfixes", "Bugfixes", reverse=True),
-        verifications_section=render_section("verifications", "Verifications", reverse=True),
-        open_questions_section=render_section("open_questions", "Open Questions", reverse=False),
+        **{f"{name}_section": render_section(name) for name in SECTION_LIMITS},
     )
 
 
@@ -580,20 +568,7 @@ def append_event(root: Path, event: dict[str, Any]) -> Path | None:
     target.parent.mkdir(parents=True, exist_ok=True)
 
     original = target.read_text(encoding="utf-8") if target.is_file() else ""
-    if original:
-        existing = _read_existing_entries(original)
-    else:
-        existing = {
-            name: []
-            for name in (
-                "status",
-                "decisions",
-                "bugfixes",
-                "verifications",
-                "open_questions",
-            )
-        }
-
+    existing = _read_existing_entries(original)
     before = {name: list(items) for name, items in existing.items()}
     # Old generated bullets already have a pointer: recover their independent
     # fields from that exact source, without scanning the raw event tree.
@@ -605,12 +580,9 @@ def append_event(root: Path, event: dict[str, Any]) -> Path | None:
         path = (root / entry.evidence_path).resolve()
         if not path.is_relative_to(processed_events_dir(root).resolve()):
             continue
-        try:
-            source = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
+        source = read_optional_object(path)
         if (
-            isinstance(source, dict)
+            source is not None
             and _stable_event_id(source) == entry.event_id
             and source.get("project_id") == project_id
             and classify_event(source).durability == "durable"
@@ -955,20 +927,9 @@ def aggregate_project_pages(
             continue
         seen_ids[project_id].add(event_id)
 
-        sections, _newest, _ts = pages.setdefault(
-            project_id,
-            (
-                {
-                    "status": [],
-                    "decisions": [],
-                    "bugfixes": [],
-                    "verifications": [],
-                    "open_questions": [],
-                },
-                {},
-                "",
-            ),
-        )
+        if project_id not in pages:
+            pages[project_id] = (_empty_sections(), {}, "")
+        sections = pages[project_id][0]
         evidence = _relative_evidence_path(root, path)
         normalized = dict(event)
         normalized["event_id"] = event_id

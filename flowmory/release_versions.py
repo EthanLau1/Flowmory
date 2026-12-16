@@ -346,14 +346,12 @@ def diff_releases(
     root = Path(root).expanduser().resolve()
     old_payload = _load_release_payload(root, from_release_id, owner_id=owner_id)
     new_payload = _load_release_payload(root, to_release_id, owner_id=owner_id)
-    if old_payload is None:
-        if _is_cold_archived(root, from_release_id):
-            raise ValueError(f"Release is cold-archived and not comparable: {from_release_id}")
-        raise FileNotFoundError(f"Release not available for diff: {from_release_id}")
-    if new_payload is None:
-        if _is_cold_archived(root, to_release_id):
-            raise ValueError(f"Release is cold-archived and not comparable: {to_release_id}")
-        raise FileNotFoundError(f"Release not available for diff: {to_release_id}")
+    for release_id, payload in ((from_release_id, old_payload), (to_release_id, new_payload)):
+        if payload is not None:
+            continue
+        if _is_cold_archived(root, release_id):
+            raise ValueError(f"Release is cold-archived and not comparable: {release_id}")
+        raise FileNotFoundError(f"Release not available for diff: {release_id}")
 
     old_claims = _authorized_historical_claims(root, old_payload, owner_id=owner_id, project_id=project_id)
     new_claims = _authorized_historical_claims(root, new_payload, owner_id=owner_id, project_id=project_id)
@@ -376,6 +374,18 @@ def diff_releases(
     }
 
 
+def _active_history(root: Path, owner_id: str | None) -> tuple[str | None, dict | None]:
+    active_id = _active_release_id(root)
+    if not active_id:
+        return None, None
+    return active_id, _load_release_payload(root, active_id, owner_id=owner_id)
+
+
+def _visible_history(root: Path, payload: dict, owner_id: str | None, project_id: str | None):
+    claims = _authorized_historical_claims(root, payload, owner_id=owner_id, project_id=project_id)
+    return project_product_claims(claims, now=product_release_time(payload))
+
+
 def read_filtered_archive(
     root: Path,
     *,
@@ -384,14 +394,10 @@ def read_filtered_archive(
 ) -> dict[str, Any]:
     """Return live-filtered, redacted historical archive entries for the active release."""
     root = Path(root).expanduser().resolve()
-    active_id = _active_release_id(root)
-    if not active_id:
-        return {"release_id": None, "items": []}
-    payload = _load_release_payload(root, active_id, owner_id=owner_id)
+    active_id, payload = _active_history(root, owner_id)
     if payload is None:
         return {"release_id": active_id, "items": []}
-    visible = _authorized_historical_claims(root, payload, owner_id=owner_id, project_id=project_id)
-    _, archived, _ = project_product_claims(visible, now=product_release_time(payload))
+    _, archived, _ = _visible_history(root, payload, owner_id, project_id)
     items = [
         {
             "claim_id": str(item.get("claim_id") or ""),
@@ -414,15 +420,10 @@ def read_filtered_change_ledger(
 ) -> dict[str, Any]:
     """Return live-filtered, redacted before/after change-ledger entries for the active release."""
     root = Path(root).expanduser().resolve()
-    active_id = _active_release_id(root)
-    if not active_id:
-        return {"release_id": None, "entries": []}
-    payload = _load_release_payload(root, active_id, owner_id=owner_id)
+    active_id, payload = _active_history(root, owner_id)
     if payload is None:
         return {"release_id": active_id, "entries": []}
-
-    visible_current = _authorized_historical_claims(root, payload, owner_id=owner_id, project_id=project_id)
-    active_pool, archived, merge_events = project_product_claims(visible_current, now=product_release_time(payload))
+    active_pool, archived, merge_events = _visible_history(root, payload, owner_id, project_id)
 
     # Find immediate predecessor hot release (if any) for live-filtered modification comparison.
     prev_claims: list[dict[str, Any]] | None = None
@@ -433,10 +434,7 @@ def read_filtered_change_ledger(
             prev_payload = _load_release_payload(root, releases[idx + 1], owner_id=owner_id)
             if prev_payload is not None:
                 try:
-                    visible_previous = _authorized_historical_claims(
-                        root, prev_payload, owner_id=owner_id, project_id=project_id,
-                    )
-                    prev_claims, _, _ = project_product_claims(visible_previous, now=product_release_time(prev_payload))
+                    prev_claims, _, _ = _visible_history(root, prev_payload, owner_id, project_id)
                 except (PermissionError, ValueError, OSError):
                     prev_claims = None
 

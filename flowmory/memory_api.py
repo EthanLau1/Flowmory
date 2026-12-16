@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -10,6 +9,8 @@ from typing import Any
 from flowmory import hub_service
 from flowmory.recall import published_recall_packet
 from flowmory.runtime_lock import guard, runtime_locked
+
+from flowmory.state_io import read_optional_object
 
 
 @runtime_locked
@@ -138,11 +139,8 @@ def reflect_project(root: Path, project_id: str) -> Path:
     processed = root / "raw" / "events" / "processed"
     if processed.is_dir():
         for path in processed.rglob("*.json"):
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            if isinstance(payload, dict) and str(payload.get("project_id")) == project_id:
+            payload = read_optional_object(path, strict_text=True)
+            if payload is not None and str(payload.get("project_id")) == project_id:
                 events.append(payload)
     events.sort(key=lambda row: str(row.get("timestamp") or ""), reverse=True)
     target = root / "wiki" / "projects" / project_id / "STATE.md"

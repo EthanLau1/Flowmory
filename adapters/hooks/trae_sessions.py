@@ -6,11 +6,12 @@ import argparse
 import json
 import sqlite3
 import time
+from contextlib import closing
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from flowmory import lifecycle
-from adapters.hooks._common import load_session_json, seen_session_events
+from adapters.hooks._common import observe_once, load_session_json, seen_session_events
 
 
 def _workspace(path: Path) -> str | None:
@@ -44,37 +45,26 @@ def _workspace(path: Path) -> str | None:
     return unquote(parsed.path) if parsed.scheme == "file" else folder
 
 
+def _item(database: Path, query: str, parameters: tuple = ()) -> str:
+    try:
+        with closing(sqlite3.connect(f"file:{database}?mode=ro", uri=True)) as connection:
+            row = connection.execute(query, parameters).fetchone()
+    except (OSError, sqlite3.Error):
+        return ""
+    return row[0] if row and isinstance(row[0], str) else ""
+
+
 def _session_ids(database: Path) -> tuple[str, ...]:
     try:
-        connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
-        try:
-            row = connection.execute(
-                "SELECT value FROM ItemTable WHERE key = ?",
-                ("icube_session_agent_map",),
-            ).fetchone()
-        finally:
-            connection.close()
-    except (OSError, sqlite3.Error):
-        return ()
-    try:
-        payload = json.loads(row[0]) if row and isinstance(row[0], str) else None
+        payload = json.loads(_item(database, "SELECT value FROM ItemTable WHERE key = ?",
+                                   ("icube_session_agent_map",)))
     except json.JSONDecodeError:
         return ()
-    return tuple(str(key) for key in payload) if isinstance(payload, dict) else ()
+    return tuple(payload) if isinstance(payload, dict) else ()
 
 
 def _solo_route_session(database: Path) -> str | None:
-    try:
-        connection = sqlite3.connect(f"file:{database}?mode=ro", uri=True)
-        try:
-            row = connection.execute(
-                "SELECT value FROM ItemTable WHERE key LIKE 'solo-lite:route:%' LIMIT 1"
-            ).fetchone()
-        finally:
-            connection.close()
-    except (OSError, sqlite3.Error):
-        return None
-    value = row[0] if row and isinstance(row[0], str) else ""
+    value = _item(database, "SELECT value FROM ItemTable WHERE key LIKE 'solo-lite:route:%' LIMIT 1")
     prefix = "/session/"
     return value.split(prefix, 1)[1] if value.startswith(prefix) else None
 
@@ -104,30 +94,15 @@ def observe_solo_route(
         return
     _, workspace = max(candidates)
     start_key = f"trae-solo:start:route:{session_id}"
-    if start_key not in seen:
-        lifecycle.start(
-            root,
-            tool="trae-solo",
-            project_path=workspace,
-            session_id=session_id,
-            source="watcher-observed",
-        )
-        seen.add(start_key)
+    observe_once(seen, start_key, lifecycle.start, root, 'trae-solo', workspace, session_id)
     try:
         settled = database.stat().st_mtime <= time.time() - settle_seconds
     except OSError:
         settled = False
     stop_key = f"trae-solo:stop:route:{session_id}"
-    if settled and stop_key not in seen:
-        lifecycle.stop(
-            root,
-            tool="trae-solo",
-            project_path=workspace,
-            session_id=session_id,
-            task="TRAE Solo local session observed idle",
-            source="watcher-observed",
-        )
-        seen.add(stop_key)
+    if settled:
+        observe_once(seen, stop_key, lifecycle.stop, root, 'trae-solo', workspace, session_id,
+                     task='TRAE Solo local session observed idle')
 
 
 def observe(
@@ -152,26 +127,11 @@ def observe(
             settled = False
         for session_id in _session_ids(database):
             start_key = f"{tool}:start:{workspace_dir.name}:{session_id}"
-            if start_key not in seen:
-                lifecycle.start(
-                    root,
-                    tool=tool,
-                    project_path=workspace,
-                    session_id=session_id,
-                    source="watcher-observed",
-                )
-                seen.add(start_key)
+            observe_once(seen, start_key, lifecycle.start, root, tool, workspace, session_id)
             stop_key = f"{tool}:stop:{workspace_dir.name}:{session_id}"
-            if settled and stop_key not in seen:
-                lifecycle.stop(
-                    root,
-                    tool=tool,
-                    project_path=workspace,
-                    session_id=session_id,
-                    task=f"{tool} local session observed idle",
-                    source="watcher-observed",
-                )
-                seen.add(stop_key)
+            if settled:
+                observe_once(seen, stop_key, lifecycle.stop, root, tool, workspace, session_id,
+                             task=f'{tool} local session observed idle')
 
 
 def main() -> int:

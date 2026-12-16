@@ -2,13 +2,12 @@
 
 from __future__ import annotations
 
-import json
 import uuid
 from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any
 
-from flowmory.state_io import now_iso as _now
+from flowmory.state_io import atomic_write_json, read_optional_object, now_iso as _now
 
 
 EXIT_STATES = {"continue", "completed_verified", "human_required", "blocked"}
@@ -144,12 +143,8 @@ def _path(root: Path, name: str) -> Path:
 
 
 def write_state(root: Path, state: LoopState) -> Path:
-    state_dir = root / "state"
-    state_dir.mkdir(parents=True, exist_ok=True)
     target = _path(root, "active-loop.json" if state.exit_state == "continue" else "last-loop.json")
-    temporary = target.with_suffix(".tmp")
-    temporary.write_text(json.dumps(state.to_dict(), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(target)
+    atomic_write_json(target, state.to_dict())
     if state.exit_state != "continue":
         _path(root, "active-loop.json").unlink(missing_ok=True)
     return target
@@ -159,11 +154,8 @@ def _read(root: Path, name: str) -> LoopState | None:
     path = _path(root, name)
     if not path.is_file():
         return None
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return LoopState.from_dict(payload) if isinstance(payload, dict) else None
+    payload = read_optional_object(path, strict_text=True)
+    return LoopState.from_dict(payload) if payload is not None else None
 
 
 def read_active(root: Path) -> LoopState | None:

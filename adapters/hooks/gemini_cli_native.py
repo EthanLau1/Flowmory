@@ -11,7 +11,7 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from adapters.hooks._common import first_field, root_hint, run_native_payload, structured_handoff
+from adapters.hooks._common import first_field, root_hint, run_native_payload, native_session
 
 ROOT_HINT = root_hint()
 
@@ -24,47 +24,12 @@ def handle_payload(
     normalized_phase = phase.strip().lower()
     project_path = first_field(payload, "cwd", "project_path")
     session_id = first_field(payload, "session_id", "sessionId")
-    if not project_path or not session_id:
-        return {}
-    host_proof = {
-        "integration": "gemini-cli-hook",
-        "event": phase,
-        "session_id": session_id,
-    }
-    from flowmory import lifecycle
-
-    if normalized_phase == "sessionstart":
-        result = lifecycle.start(
-            root,
-            tool="gemini-cli",
-            project_path=project_path,
-            session_id=session_id,
-            source="native-hook",
-            host_proof=host_proof,
-        )
-        if not result.context_markdown:
-            return {}
-        return {
-            "hookSpecificOutput": {
-                "hookEventName": "SessionStart",
-                "additionalContext": result.context_markdown,
-            }
-        }
-
-    if normalized_phase == "sessionend":
-        lifecycle.stop(
-            root,
-            tool="gemini-cli",
-            project_path=project_path,
-            session_id=session_id,
-            task="Gemini CLI session ended",
-            handoff_summary=structured_handoff(payload),
-            source="native-hook",
-            host_proof=host_proof,
-        )
-        return {}
-
-    raise ValueError(f"unsupported Gemini CLI hook phase: {phase}")
+    text = native_session(
+        payload, root, "gemini-cli", phase, project_path, session_id,
+        start=normalized_phase == "sessionstart", end=normalized_phase == "sessionend",
+        task="Gemini CLI session ended", label="Gemini CLI",
+    )
+    return {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}} if text else {}
 
 
 def main() -> int:

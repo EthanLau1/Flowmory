@@ -10,8 +10,15 @@ import hashlib
 import json
 import re
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Any
 
+from flowmory.privacy import redact_text
+from flowmory.federation_resolve import (
+    applicability_fields, claim_delivery_role, claim_evidence_kind, claim_section_roles,
+    normalize_statement, render_applicability,
+)
+from flowmory.delivery_plan import Block
 from flowmory.state_io import parse_iso
 
 OWNED_DOC_MARKER = "<!-- FLOWMORY-OWNED-DOC:V1 -->"
@@ -115,7 +122,6 @@ def safe_dedup_key(statement: str) -> str:
     and all code/path tokens match identically. Never merges opposite-polarity or
     different-number statements.
     """
-    from flowmory.federation_resolve import normalize_statement
 
     stripped = _strip_safe_wrappers(statement)
     # Extract exact negation tokens in order (lowercased for English, exact for Chinese).
@@ -150,7 +156,6 @@ def is_decision_claim(claim: dict[str, Any]) -> bool:
 
 
 def _claim_category(claim: dict[str, Any]) -> str:
-    from flowmory.federation_resolve import claim_delivery_role, claim_evidence_kind
 
     if claim.get("authority") == "restored-history":
         return "memory"
@@ -163,7 +168,6 @@ def _claim_category(claim: dict[str, Any]) -> str:
 
 def safe_deduplicate_claims(claims: list[dict[str, Any]]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     """Merge strictly equivalent claims within the same scope & category, combining provenance."""
-    from flowmory.federation_resolve import applicability_fields, claim_delivery_role, claim_evidence_kind
 
     grouped: dict[tuple[str, ...], dict[str, Any]] = {}
     rows: list[dict[str, Any]] = []
@@ -243,7 +247,6 @@ def product_release_time(payload: dict) -> datetime:
 
 def _is_protected_from_age_archive(claim: dict[str, Any]) -> bool:
     """Workflow hard rules, steps, and long-term preferences are NEVER archived by age."""
-    from flowmory.federation_resolve import claim_delivery_role, claim_evidence_kind
 
     if claim.get("required") or claim.get("is_constraint") or is_decision_claim(claim):
         return True
@@ -407,7 +410,6 @@ def build_change_ledger_entries(
 
 def render_archive_document(archived_claims: list[dict[str, Any]], release_id: str, renderer_version: int) -> str:
     """Render the separate historical archive document so main docs stay concise."""
-    from flowmory.privacy import redact_text
 
     lines = [
         "---",
@@ -438,7 +440,6 @@ def render_archive_document(archived_claims: list[dict[str, Any]], release_id: s
 
 def render_change_ledger_document(entries: list[dict[str, Any]], release_id: str, renderer_version: int) -> str:
     """Render the silent before/after change ledger document."""
-    from flowmory.privacy import redact_text
 
     lines = [
         "---",
@@ -471,8 +472,6 @@ def render_change_ledger_document(entries: list[dict[str, Any]], release_id: str
 
 def task_brief_terms(claims: list[dict], items) -> dict[str, list[str]]:
     """Index optional search terms from this release's existing evidence IDs."""
-    from flowmory.federation_resolve import claim_delivery_role, claim_evidence_kind, render_applicability
-    from flowmory.privacy import redact_text
     from flowmory.query import _tokenize
 
     # Task matching adapts LWM startup_briefs and startup_reader
@@ -506,6 +505,27 @@ def task_brief_terms(claims: list[dict], items) -> dict[str, list[str]]:
     return indexed
 
 
+def project_claim_groups(claims: list[dict], pid: str, *, now: datetime | None,
+                         stale_days: int = DEFAULT_STALE_DAYS):
+    """Keep raw history separate from the current claims used in both views."""
+    # Scope strictly to global + requested project_id only (no cross-project leakage).
+    scoped = [
+        c for c in claims
+        if isinstance(c, dict) and (
+            c.get("scope") == "global"
+            or c.get("scope") == [pid]
+            or (c.get("scope") == "project" and c.get("project_id") == pid)
+        )
+    ]
+    active_pool, _, _ = project_product_claims(scoped, now=now, stale_days=stale_days)
+
+    current_claims = [c for c in active_pool if c.get("authority") != "restored-history"]
+    active_claims = [c for c in current_claims if c.get("status") == "active"]
+    unaligned_claims = [c for c in current_claims if c.get("alignment_status") == "unaligned"]
+    conflict_claims = [c for c in current_claims if c.get("status") == "conflicted"]
+    return scoped, active_pool, active_claims, unaligned_claims, conflict_claims
+
+
 def render_project_brief_card(
     pid: str,
     cwd: str,
@@ -527,25 +547,10 @@ def render_project_brief_card(
     Tier 3: Current project's key decisions & unresolved conflicts (protected)
     Tier 4: Task matches or recent memories, omitted whole if over budget
     """
-    from flowmory.federation_resolve import claim_delivery_role, claim_evidence_kind, claim_section_roles, render_applicability
-    from flowmory.privacy import redact_text
-    from flowmory.unified_products import _claim_product
 
-    # Scope strictly to global + requested project_id only (no cross-project leakage).
-    scoped = [
-        c for c in claims
-        if isinstance(c, dict) and (
-            c.get("scope") == "global"
-            or c.get("scope") == [pid]
-            or (c.get("scope") == "project" and c.get("project_id") == pid)
-        )
-    ]
-    active_pool, _, _ = project_product_claims(scoped, now=now, stale_days=stale_days)
-
-    current_claims = [c for c in active_pool if c.get("authority") != "restored-history"]
-    active_claims = [c for c in current_claims if c.get("status") == "active"]
-    unaligned_claims = [c for c in current_claims if c.get("alignment_status") == "unaligned"]
-    conflict_claims = [c for c in current_claims if c.get("status") == "conflicted"]
+    _, _, active_claims, unaligned_claims, conflict_claims = project_claim_groups(
+        claims, pid, now=now, stale_days=stale_days,
+    )
 
     tier1_project_workflows: list[str] = []
     matched_workflows: list[str] = []
@@ -729,6 +734,142 @@ def render_project_brief_card(
                 sections.extend([footer_line, ""])
 
     return True, header + "\n".join(sections).rstrip() + "\n"
+
+
+def _claim_product(claim: dict) -> tuple[str, Block]:
+    """Render one claim once for both the owner documents and scoped delivery."""
+
+    role = 'history' if claim.get('authority') == 'restored-history' else claim_delivery_role(claim)
+    kind = claim_evidence_kind(claim) if role != 'history' else 'observation'
+    state = claim.get('decision_state') or claim.get('status', 'active')
+    if claim.get('status') == 'conflicted' and state == 'active':
+        state = 'conflicted'
+    if state in {'unresolved', 'incomplete', 'conflicted'}:
+        return 'memory', Block(claim['claim_id'] + '/' + state,
+                               f"[{state} · do not execute] {claim['statement']}", True)
+    text = f"[{kind}; {role}; {state}] {claim['statement']}"
+    if condition := render_applicability(claim):
+        text += '\nApplicability: ' + condition
+    if claim.get('kind') == 'workflow' or claim.get('workflow_steps'):
+        text += '\nTrigger: ' + str(claim.get('workflow_trigger') or 'Not recorded')
+        for field in ('workflow_phases', 'workflow_roles', 'workflow_preconditions'):
+            if claim.get(field):
+                text += '\n' + field + ': ' + '; '.join(claim[field])
+        for index, step in enumerate(claim.get('workflow_steps') or (), 1):
+            text += f'\n{index}. {step}'
+            for ref in claim.get('workflow_skill_references', []):
+                if isinstance(ref, dict) and ref.get('step_index') == index and ref.get('name'):
+                    relation = 'Required' if ref.get('required') is True else 'Related'
+                    text += f" [{relation} Skill: {ref['name']}; host: {ref.get('host') or 'unspecified'}]"
+        for field in ('workflow_exceptions', 'workflow_verification'):
+            if claim.get(field):
+                text += '\n' + field + ': ' + '; '.join(claim[field])
+    if claim.get('kind') == 'workflow_record':
+        for field in ('goals', 'decisions', 'changes', 'verification', 'risks', 'open_questions'):
+            if claim.get(field):
+                text += '\n' + field + ': ' + '; '.join(claim[field])
+    if claim.get('alignment_status'):
+        text += '\nAlignment: ' + claim['alignment_status']
+    procedure = claim.get('kind') in {'workflow', 'workflow_record'} or bool(claim.get('workflow_steps'))
+    rule = kind == 'desired' and role == 'current' and not is_decision_claim(claim)
+    category = 'workflow' if claim.get('authority') != 'restored-history' and (procedure or rule) else 'memory'
+    protected = (bool(claim.get('required')) or state == 'conflicted'
+                 or role == 'current' and (kind == 'desired' or procedure))
+    return category, Block(claim['claim_id'] + '/' + kind + '/' + state, text, protected)
+
+
+def _task_product(item: dict) -> Block:
+    label = 'task workflow reference' if item['category'] == 'workflow' else 'observation; task history'
+    return Block(item['id'], f"[{label}]\n" + item['text'],
+                 bool(item.get('required')) or item['category'] == 'workflow')
+
+
+def render_documents(
+    claims,
+    items,
+    release_id: str,
+    renderer_version: int,
+    central_text: str,
+    *,
+    previous_claims=None,
+    stale_days: int = 60,
+    now=None,
+) -> dict[Path, str]:
+    """Owner-wide release documents. Host requests always select an authorized scope first.
+
+    Project sections and disjoint bodies adapt LWM read_views._product_views
+    (MIT, Copyright (c) 2026 Xuan Guo). Source identifiers resolve in this release.
+    """
+
+    active_claims, archived_claims, merge_events = project_product_claims(list(claims), now=now, stale_days=stale_days)
+    ledger_entries = build_change_ledger_entries(
+        previous_claims, active_claims, archived_claims, merge_events,
+    )
+
+    sections = {'memory': {}, 'workflow': {}}
+
+    def append(category, heading, block, origins):
+        lines = sections[category].setdefault(heading, [])
+        lines.extend(('', f'### `{block.id}`', redact_text(polish_statement(block.text))[0]))
+        for origin in origins:
+            identifier = origin.get('source_id') or origin.get('event_id') or origin.get('source_label')
+            version = (origin.get('collection_item_id') or origin.get('revision_id')
+                       or origin.get('source_sha256') or origin.get('sha256'))
+            line = origin.get('line')
+            location = f"L{line}–L{origin.get('end_line') or line}" if type(line) is int and line > 0 else None
+            reference = ' · '.join(str(value) for value in (origin.get('tool'), identifier, version, location) if value)
+            if reference:
+                lines.append('- Source: ' + redact_text(reference)[0])
+
+    for claim in active_claims:
+        if claim.get('status') not in {'active', 'conflicted'}:
+            continue
+        scope = claim.get('scope')
+        if scope == 'global':
+            heading = 'Global'
+        elif isinstance(scope, list) and scope:
+            heading = 'Project ' + ', '.join(sorted(set(scope)))
+        elif scope == 'project' and claim.get('project_id'):
+            heading = f"Project {claim['project_id']}"
+        elif scope == 'task' and claim.get('project_id') and claim.get('task_id'):
+            heading = f"Project {claim['project_id']} / Task {claim['task_id']}"
+        else:
+            continue
+        category, block = _claim_product(claim)
+        if claim.get('status') == 'conflicted':
+            heading += ' · Pending confirmation' if claim.get('decision_state') == 'unresolved' else ' · Conflicts'
+        append(category, heading, block, claim.get('provenance') or [claim])
+        if claim.get('status') == 'active' and category == 'memory' and block.protected and claim_evidence_kind(claim) == 'desired' and (
+                claim.get('authority') != 'restored-history' and claim_delivery_role(claim) == 'current'):
+            sections['workflow'].setdefault(heading, []).append(
+                f'- Applicable decision in [memory](memory.md) · `{block.id}`')
+    for item in items:
+        if item['scope'] == 'task' and item['category'] in sections:
+            heading = f"Project {item['project_id']} / Task {item['task_id']}"
+            append(item['category'], heading, _task_product(item), item['provenance'])
+
+    documents = {}
+    for category, groups in sections.items():
+        lines = ['---', f'release_id: {release_id}', f'renderer_version: {renderer_version}', '---',
+                 OWNED_DOC_MARKER,
+                 '<!-- FLOWMORY-COMPANION:OWNED -->',
+                 f'# Unified {category}', '', 'Owner view across authorized scopes. Each entry identifies its release evidence.']
+        if central_text:
+            if category == 'workflow':
+                lines.extend(('', '## Owner-maintained canonical contract', redact_text(polish_statement(central_text))[0]))
+            else:
+                lines.extend(('', 'Shared rules: [workflow](workflow.md#owner-maintained-canonical-contract)'))
+        for heading in sorted(groups, key=lambda value: (value != 'Global', value)):
+            lines.extend(('', '## ' + heading, *groups[heading]))
+        documents[Path('wiki/read') / (category + '.md')] = '\n'.join(lines) + '\n'
+
+    documents[Path('wiki/read/archive.md')] = render_archive_document(
+        archived_claims, release_id, renderer_version,
+    )
+    documents[Path('wiki/read/change-ledger.md')] = render_change_ledger_document(
+        ledger_entries, release_id, renderer_version,
+    )
+    return documents
 
 
 __all__ = [

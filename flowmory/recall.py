@@ -539,22 +539,25 @@ def published_recall_packet(snapshot: ScopedPublication | None, question: str, *
                           requires_project=scope == 'project')
 
 
-def render_recall_packet(packet: RecallPacket) -> str:
+def render_recall_packet(packet: RecallPacket | dict[str, Any]) -> str:
+    if isinstance(packet, RecallPacket):
+        packet = vars(packet)
     lines = [
         "# Recall Packet",
         "",
-        f"- Scope: {packet.scope}",
-        f"- Project: {packet.project_id or 'global-only'}",
-        f"- Coverage: {packet.coverage}",
-        f"- Token estimate: {packet.token_estimate}",
+        f"- Scope: {packet['scope']}",
+        f"- Project: {packet.get('project_id') or 'global-only'}",
+        f"- Coverage: {packet['coverage']}",
+        f"- Token estimate: {packet['token_estimate']}",
         "",
         "## Summary",
-        packet.summary,
+        packet['summary'],
         "",
         "## Evidence",
     ]
-    if packet.evidence:
-        for item in packet.evidence:
+    if packet['evidence']:
+        for row in packet['evidence']:
+            item = EvidenceItem(**row) if isinstance(row, dict) else row
             lines.append(
                 f"- [{item.state}] {item.statement} | source={','.join(item.source_paths) or 'unknown'}"
             )
@@ -564,10 +567,10 @@ def render_recall_packet(packet: RecallPacket) -> str:
                 lines.extend(f"  - {field}: {value}" for value in values)
     else:
         lines.append("- No source-backed evidence found.")
-    if packet.missing:
-        lines.extend(["", "## Missing", *[f"- {item}" for item in packet.missing]])
-    if packet.warnings:
-        lines.extend(["", "## Warnings", *[f"- {item}" for item in packet.warnings]])
+    if packet.get('missing'):
+        lines.extend(["", "## Missing", *[f"- {item}" for item in packet['missing']]])
+    if packet.get('warnings'):
+        lines.extend(["", "## Warnings", *[f"- {item}" for item in packet['warnings']]])
     return "\n".join(lines) + "\n"
 
 

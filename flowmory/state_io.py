@@ -10,9 +10,22 @@ from pathlib import Path
 from typing import Any
 
 
-def atomic_write_json(path: Path, payload: Any) -> None:
+def read_optional_object(path: Path, *, strict_text: bool = False) -> dict[str, Any] | None:
+    """Read optional records only. Authoritative files must report parse failures."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except OSError:
+        return None
+    except ValueError as exc:
+        if strict_text and not isinstance(exc, json.JSONDecodeError):
+            raise
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def atomic_write_json(path: Path, payload: Any, *, newline: bool = True) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    data = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    data = (json.dumps(payload, ensure_ascii=False, indent=2) + ("\n" if newline else "")).encode("utf-8")
     fd, temporary = tempfile.mkstemp(prefix=f".{path.name}.", suffix=".tmp", dir=path.parent)
     try:
         with os.fdopen(fd, "wb") as handle:

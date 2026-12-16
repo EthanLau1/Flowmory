@@ -25,6 +25,8 @@ from typing import Iterable
 from flowmory.insights import CrossProjectInsight
 from flowmory.project_memory import classify_event
 
+from flowmory.state_io import atomic_write_json
+
 TEMP_TOKEN_RE = re.compile(r"\b(tmp|scratch|once|temporary)\b", re.IGNORECASE)
 
 
@@ -97,15 +99,7 @@ def load_promotion_state(root: Path) -> dict:
 
 def save_promotion_state(root: Path, state: dict) -> Path:
     path = _promotion_state_path(root)
-    path.parent.mkdir(parents=True, exist_ok=True)
-    import json
-
-    tmp = path.with_suffix(path.suffix + ".tmp")
-    tmp.write_text(
-        json.dumps(state, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
-    tmp.replace(path)
+    atomic_write_json(path, state, newline=False)
     return path
 
 

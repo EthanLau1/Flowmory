@@ -15,18 +15,8 @@ from flowmory import cbmem, registry
 
 
 def _migrate_legacy_projects(root: Path) -> None:
-    source = root / "flowmory-sources.json"
-    if not source.is_file():
-        return
-    try:
-        payload = json.loads(source.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return
-    projects = payload.get("cbmem", {}).get("projects", [])
-    if isinstance(projects, list):
-        for project in projects:
-            if isinstance(project, str) and project.strip():
-                registry.register(root, project)
+    for project in cbmem.configured_projects(cbmem.source_config(root)):
+        registry.register(root, project)
 
 
 def sync_registered_projects(root: Path) -> dict[str, Any]:

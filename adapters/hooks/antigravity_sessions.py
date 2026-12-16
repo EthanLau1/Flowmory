@@ -8,7 +8,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 
 from flowmory import lifecycle
-from adapters.hooks._common import load_session_json, seen_session_events
+from adapters.hooks._common import observe_once, load_session_json, seen_session_events
 
 
 def _workspace_uri(summary: dict) -> str | None:
@@ -45,26 +45,11 @@ def observe(root: Path, metadata_path: Path, seen: set[str], *, settle_seconds: 
         if not session_id or not workspace:
             continue
         start_key = f"start:{session_id}"
-        if start_key not in seen:
-            lifecycle.start(
-                root,
-                tool="antigravity",
-                project_path=workspace,
-                session_id=session_id,
-                source="watcher-observed",
-            )
-            seen.add(start_key)
+        observe_once(seen, start_key, lifecycle.start, root, 'antigravity', workspace, session_id)
         stop_key = f"stop:{session_id}"
-        if _is_settled(summary.get("UpdatedAt"), settle_seconds) and stop_key not in seen:
-            lifecycle.stop(
-                root,
-                tool="antigravity",
-                project_path=workspace,
-                session_id=session_id,
-                task="Antigravity local conversation observed idle",
-                source="watcher-observed",
-            )
-            seen.add(stop_key)
+        if _is_settled(summary.get('UpdatedAt'), settle_seconds):
+            observe_once(seen, stop_key, lifecycle.stop, root, 'antigravity', workspace, session_id,
+                         task='Antigravity local conversation observed idle')
 
 
 def main() -> int:

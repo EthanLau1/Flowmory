@@ -31,7 +31,7 @@ from typing import Any, Iterable, Mapping
 
 
 from flowmory.tool_registry import ToolCoverage as ToolCoverageLike  # noqa: E402  (late-bound to break circular import)
-from flowmory.state_io import now_iso as _now
+from flowmory.state_io import read_optional_object, now_iso as _now
 
 
 PROOF_RECEIPT_SOURCES = frozenset(
@@ -88,11 +88,8 @@ def _latest_capture(
         if not bucket.is_dir():
             continue
         for path in bucket.rglob("*.json"):
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            if not isinstance(payload, dict) or str(payload.get("tool") or "") != tool:
+            payload = read_optional_object(path, strict_text=True)
+            if payload is None or str(payload.get("tool") or "") != tool:
                 continue
             if str(payload.get("event_type") or "") not in CAPTURE_EVENT_TYPES:
                 continue
@@ -451,11 +448,8 @@ def latest_proof_receipts(
     per_tool = root / TOOL_RECEIPTS_PATH / _safe_path_component(tool, fallback="unknown-tool")
     if per_tool.is_dir():
         for path in per_tool.glob("*.json"):
-            try:
-                item = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, json.JSONDecodeError):
-                continue
-            if isinstance(item, dict):
+            item = read_optional_object(path, strict_text=True)
+            if item is not None:
                 aggregate_entries.append(item)
 
     for item in aggregate_entries:

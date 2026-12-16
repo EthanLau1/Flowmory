@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -59,27 +58,11 @@ def _check_cbmem_indexed(root: Path) -> tuple[int, int]:
     Audit is a status report — never raises. Returns ``(0, 0)`` if the
     config file is missing or malformed.
     """
-    path = root / "flowmory-sources.json"
-    if not path.is_file():
-        return (0, 0)
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return (0, 0)
-    cbmem_block = payload.get("cbmem")
-    if not isinstance(cbmem_block, dict):
-        return (0, 0)
-    projects = cbmem_block.get("projects", [])
-    if not isinstance(projects, list):
-        return (0, 0)
-    indexed = 0
-    for p in projects:
-        if not isinstance(p, str) or not p.strip():
-            continue
-        artifact = Path(p) / ".codebase-memory" / "graph.db.zst"
-        if artifact.is_file():
-            indexed += 1
-    return (indexed, len([p for p in projects if isinstance(p, str) and p.strip()]))
+    from flowmory import cbmem
+
+    projects = cbmem.configured_projects(cbmem.source_config(root))
+    indexed = sum((Path(p) / ".codebase-memory" / "graph.db.zst").is_file() for p in projects)
+    return indexed, len(projects)
 
 
 _UNSET_EVAL_SUITE = object()

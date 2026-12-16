@@ -216,9 +216,10 @@ export default function App() {
   const [discovering, setDiscovering] = useState(false);
   const [toolError, setToolError] = useState<UiMessage>('');
   const [input, setInput] = useState('Cursor');
-  const [registering, setRegistering] = useState(false);
   const [registration, setRegistration] = useState<ResolvedLocation | null>(null);
   const [manualTool, setManualTool] = useState('');
+  type Operation = 'wallet' | 'register' | 'backup' | 'createBackup' | 'export' | 'restore' | 'binding' | 'walletRestore';
+  const [active, setActive] = useState<Operation | null>(null);
   const operationLock = useRef(false);
   const [runtime, setRuntime] = useState<RuntimeStatus | null>(null);
   const runtimeRef = useRef(runtime);
@@ -236,14 +237,12 @@ export default function App() {
   const [session, setSession] = useState<Session | null>(null);
   const sessionToken = useRef<string>();
   const [ownerAccessCode, setOwnerAccessCode] = useState('');
-  const [walletBusy, setWalletBusy] = useState(false);
   const [sessionError, setSessionError] = useState<UiMessage>('');
 
   // Backup section state (strictly separate from Restore section state!)
   const [backups, setBackups] = useState<BackupRecord[]>([]);
   const [legacyBackupIds, setLegacyBackupIds] = useState<string[]>([]);
   const [backupIndex, setBackupIndex] = useState<BackupIndex>();
-  const [backupBusy, setBackupBusy] = useState(false);
   const [backupStage, setBackupStage] = useState<string>('');
   const [backupMsg, setBackupMsg] = useState<UiMessage>('');
   const [backupError, setBackupError] = useState<UiMessage>('');
@@ -256,10 +255,8 @@ export default function App() {
   const [vaultKeyHandle, setVaultKeyHandle] = useState('');
   const [vaultKeyStorage, setVaultKeyStorage] = useState('');
   const [selectedBackupForDownload, setSelectedBackupForDownload] = useState('');
-  const [exportBusy, setExportBusy] = useState(false);
 
   // Restore section state (never wiped by Create Backup!)
-  const [restoreBusy, setRestoreBusy] = useState(false);
   const [activationUncertain, setActivationUncertain] = useState('');
   const [restoreRecoveryCode, setRestoreRecoveryCode] = useState('');
   const [importedSnapshot, setImportedSnapshot] = useState<SnapshotFile | null>(null);
@@ -287,7 +284,6 @@ export default function App() {
   const fileInput = useRef<HTMLInputElement>(null);
   const [connectionMode, setConnectionMode] = useState<'auto' | 'manual'>('auto');
   const [automaticTool, setAutomaticTool] = useState('');
-  const [bindingBusy, setBindingBusy] = useState(false);
   const [shareWith, setShareWith] = useState('');
   const [workspaceAuthorized, setWorkspaceAuthorized] = useState('');
   const [workspaceRevoked, setWorkspaceRevoked] = useState('');
@@ -477,15 +473,35 @@ export default function App() {
 
   useEffect(() => { void discover(); }, []);
 
+  async function runOperation(
+    operation: Operation,
+    action: () => Promise<void>,
+    onError?: (error: unknown) => void | Promise<void>,
+    after?: () => void,
+  ) {
+    operationLock.current = true;
+    setActive(operation);
+    try {
+      await action();
+    } catch (error) {
+      if (!onError) throw error;
+      const pending = onError(error);
+      if (pending) await pending;
+    } finally {
+      setActive(null);
+      if (operation === 'createBackup') setBackupStage('');
+      operationLock.current = false;
+      after?.();
+    }
+  }
+
   async function register(event: React.FormEvent) {
     event.preventDefault();
     if (!session || !input.trim() || !backendReady || operationLock.current || renderedVersion !== bindingVersion.current) return;
     const location = { input: input.trim() };
     const version = invalidateBinding();
-    operationLock.current = true;
-    setRegistering(true);
-    setRegistration(null);
-    try {
+    return runOperation('register', async () => {
+      setRegistration(null);
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
       const resolved = await post<ResolvedLocation>(ENDPOINTS.resolve, session.token, location);
@@ -505,12 +521,9 @@ export default function App() {
         setProjectPath(resolved.resolved_path);
         if (connectionMode === 'manual') setRecordsPath(resolved.resolved_path);
       }
-    } catch (error) {
+    }, error => {
       if (version === bindingVersion.current) setToolError(message(error));
-    } finally {
-      setRegistering(false);
-      operationLock.current = false;
-    }
+    });
   }
 
   function cancelRestoreJobRead() {
@@ -698,10 +711,8 @@ export default function App() {
 
   async function login() {
     if (!backendReady || operationLock.current) return;
-    operationLock.current = true;
-    setWalletBusy(true);
-    setSessionError('');
-    try {
+    return runOperation('wallet', async () => {
+      setSessionError('');
       await checkRuntime();
       const sess = await openSession(ownerAccessCode.trim());
       setOwnerAccessCode('');
@@ -713,29 +724,17 @@ export default function App() {
         loadRestoreJobs(sess.token),
         discover(sess.token),
       ]);
-    } catch (error) {
-      setSessionError(message(error));
-    } finally {
-      setWalletBusy(false);
-      operationLock.current = false;
-    }
+    }, error => setSessionError(message(error)));
   }
 
   async function repairBackupIndex() {
     if (!session || operationLock.current) return;
-    operationLock.current = true;
-    setBackupBusy(true);
-    setBackupError('');
-    try {
+    return runOperation('backup', async () => {
+      setBackupError('');
       await checkRuntime();
       await post(ENDPOINTS.backupIndexRepair, session.token, {});
       await loadBackups(session.token);
-    } catch (error) {
-      setBackupError(message(error));
-    } finally {
-      setBackupBusy(false);
-      operationLock.current = false;
-    }
+    }, error => setBackupError(message(error)));
   }
 
   function clearLocalAccess() {
@@ -810,11 +809,9 @@ export default function App() {
     if (!session || operationLock.current) return;
     const tokenToRevoke = session.token;
     const keyHandleToLock = vaultKeyHandle;
-    operationLock.current = true;
-    setWalletBusy(true);
-    setSessionError('');
-    clearLocalAccess();
-    try {
+    return runOperation('wallet', async () => {
+      setSessionError('');
+      clearLocalAccess();
       try {
         if (keyHandleToLock) {
           await post(ENDPOINTS.vaultLock, tokenToRevoke, { key_handle: keyHandleToLock });
@@ -822,25 +819,21 @@ export default function App() {
       } finally {
         await request(ENDPOINTS.logout, { method: 'POST', ...auth(tokenToRevoke) });
       }
-    } catch (error) {
+    }, error => {
       const detail = message(error);
       setSessionError({
         zh: `本地已退出；服务端会话撤销失败：${displayMessage(detail, 'zh')}`,
         en: `Logged out locally; server session revocation failed: ${displayMessage(detail, 'en')}`,
       });
-    } finally {
-      setWalletBusy(false);
-      operationLock.current = false;
+    }, () => {
       if (refresh) void discover(null);
-    }
+    });
   }
 
   async function handleVaultSetup() {
     if (!session || operationLock.current) return;
-    operationLock.current = true;
-    setWalletBusy(true);
-    setBackupError('');
-    try {
+    return runOperation('wallet', async () => {
+      setBackupError('');
       await checkRuntime();
       const res = await post<{ status: string; recovery_code: string; vault_id: string }>(ENDPOINTS.vaultSetup, session.token, {});
       if (session.token !== sessionToken.current) return;
@@ -855,7 +848,7 @@ export default function App() {
       setVaultKeyStorage('');
       setBackupMsg('Vault created. Save the recovery code offline, then enter it to verify.');
       await checkVaultStatus(session.token, res.vault_id);
-    } catch (error) {
+    }, async error => {
       if (session.token !== sessionToken.current) return;
       if (error instanceof FlowmoryApiError && error.code === 'E_VAULT_EXISTS') {
         setBackupError({ zh: '保险库已经初始化。请用已保存的恢复码解锁。', en: 'Backup protection is already set up. Unlock it with the recovery code you saved.' });
@@ -863,19 +856,14 @@ export default function App() {
       } else {
         setBackupError(message(error));
       }
-    } finally {
-      setWalletBusy(false);
-      operationLock.current = false;
-    }
+    });
   }
 
   async function handleVaultUnlock() {
     const vaultId = generatedRecovery?.vaultId ?? vaultStatus?.vault_id;
     if (!session || !vaultId || !backupRecoveryCode.trim() || operationLock.current) return;
-    operationLock.current = true;
-    setWalletBusy(true);
-    setBackupError('');
-    try {
+    return runOperation('wallet', async () => {
+      setBackupError('');
       await checkRuntime();
       const needsFirstTimeVerify = vaultStatus?.recovery_verified === false || Boolean(generatedRecovery);
       const unlock = { vault_id: vaultId, recovery_code: backupRecoveryCode.trim() };
@@ -895,25 +883,20 @@ export default function App() {
       setBackupRecoveryCode('');
       setGeneratedRecovery(null);
       await checkVaultStatus(session.token, vaultId);
-    } catch (error) {
+    }, error => {
       setVaultKeyHandle('');
       setVaultKeyStorage('');
       setBackupError(message(error));
-    } finally {
-      setWalletBusy(false);
-      operationLock.current = false;
-    }
+    });
   }
 
   async function handleCreateBackup() {
     if (!session || !backendReady || operationLock.current) return;
-    operationLock.current = true;
-    // IMPORTANT: Creating a backup NEVER clears stagedRestore, importedSnapshot, or restore section state!
-    setBackupBusy(true);
-    setBackupError('');
-    setBackupMsg('');
-    setBackupStage('queued');
-    try {
+    return runOperation('createBackup', async () => {
+      // IMPORTANT: Creating a backup NEVER clears stagedRestore, importedSnapshot, or restore section state!
+      setBackupError('');
+      setBackupMsg('');
+      setBackupStage('queued');
       await checkRuntime();
       const finalRecord = await createEncryptedBackup(
         session.token,
@@ -930,13 +913,7 @@ export default function App() {
       });
       await loadBackups(session.token);
       await checkVaultStatus();
-    } catch (error) {
-      setBackupError(message(error));
-    } finally {
-      setBackupBusy(false);
-      setBackupStage('');
-      operationLock.current = false;
-    }
+    }, error => setBackupError(message(error)));
   }
 
   function showStagedRestore(res: StagedRestore, targetId: string) {
@@ -959,8 +936,7 @@ export default function App() {
 
   async function acceptWalletRestore(job: WalletStagedRestore) {
     if (!session || operationLock.current || currentStagedRestore.current) throw new Error('Finish the current restore operation, then select the staged wallet backup in restore history.');
-    operationLock.current = true;
-    try {
+    return runOperation('walletRestore', async () => {
       await checkRuntime();
       if (session.token !== sessionToken.current) return;
       cancelRestoreJobRead();
@@ -973,21 +949,17 @@ export default function App() {
       setRestoreRecoveryCode('');
       setRestoreError('');
       showStagedRestore({ ...job, staged_dir: job.staged_dir ?? '' }, job.backup_id);
-    } finally {
-      operationLock.current = false;
-    }
+    });
   }
 
   async function handlePrepareRestore(backupId?: string) {
     if (!session || !backendReady || activationUncertain || restoreReadBusy || operationLock.current) return;
-    operationLock.current = true;
-    setStagedRestore(null);
-    setRestoreSummary(null);
-    clearRestoreProjects();
-    setRestoreBusy(true);
-    setRestoreError('');
-    setRestoreMsg('');
-    try {
+    return runOperation('restore', async () => {
+      setStagedRestore(null);
+      setRestoreSummary(null);
+      clearRestoreProjects();
+      setRestoreError('');
+      setRestoreMsg('');
       await checkRuntime();
       const targetId = importedSnapshot?.backup_id || backupId || selectedBackupForRestore || restoreBackupIds[0];
       if (!targetId) throw new Error('未找到可用备份，请先创建一次备份。');
@@ -1000,12 +972,7 @@ export default function App() {
       await checkRuntime();
       if (session.token !== sessionToken.current) return;
       showStagedRestore(res, targetId);
-    } catch (error) {
-      setRestoreError(message(error));
-    } finally {
-      setRestoreBusy(false);
-      operationLock.current = false;
-    }
+    }, error => setRestoreError(message(error)));
   }
 
   async function handleActivateRestore() {
@@ -1013,11 +980,9 @@ export default function App() {
     const { token } = session;
     const jobId = stagedRestore.job_id;
     let submitted = false;
-    operationLock.current = true;
-    setRestoreBusy(true);
-    setRestoreError('');
-    setRestoreMsg('');
-    try {
+    return runOperation('restore', async () => {
+      setRestoreError('');
+      setRestoreMsg('');
       await checkRuntime();
       submitted = true;
       const res = await post<RestoreEffects & {
@@ -1059,7 +1024,7 @@ export default function App() {
         loadBackups(token),
         loadRestoreJobs(token, jobId, true),
       ]);
-    } catch (error) {
+    }, async error => {
       if (submitted && token === sessionToken.current) {
         setActivationUncertain(jobId);
         setSelectedRestoreJobId(jobId);
@@ -1074,18 +1039,13 @@ export default function App() {
         }
       }
       setRestoreError(message(error));
-    } finally {
-      setRestoreBusy(false);
-      operationLock.current = false;
-    }
+    });
   }
 
   async function exportBackup() {
     if (!session || !backups.length || operationLock.current) return;
-    operationLock.current = true;
-    setExportBusy(true);
-    setBackupError('');
-    try {
+    return runOperation('export', async () => {
+      setBackupError('');
       await checkRuntime();
       const file = await request<SnapshotFile>(ENDPOINTS.backupDownload(selectedBackupForDownload || backups[0].backup_id), {
         ...auth(session.token),
@@ -1095,34 +1055,23 @@ export default function App() {
       await validateSnapshot(file);
       if (session.token !== sessionToken.current) return;
       downloadFile(JSON.stringify(file, null, 2), PRODUCT.snapshotFilename, 'application/json');
-    } catch (error) {
-      setBackupError(message(error));
-    } finally {
-      setExportBusy(false);
-      operationLock.current = false;
-    }
+    }, error => setBackupError(message(error)));
   }
 
   async function importBackup(file?: File) {
     if (!file || operationLock.current) return;
-    operationLock.current = true;
-    setExportBusy(true);
-    resetRestoreSelection();
-    setImportedSnapshot(null);
-    setRestoreError('');
-    try {
+    return runOperation('export', async () => {
+      resetRestoreSelection();
+      setImportedSnapshot(null);
+      setRestoreError('');
       if (file.size > 24 * 1024 * 1024) throw new Error('Snapshot exceeds 24 MB.');
       const snapshot = await validateSnapshot(JSON.parse(await file.text()));
       setImportedSnapshot(snapshot);
       setRestoreRecoveryCode('');
       setRestoreMsg('Imported encrypted file. Enter your separately saved recovery code.');
-    } catch (error) {
-      setRestoreError(message(error));
-    } finally {
-      setExportBusy(false);
-      operationLock.current = false;
+    }, error => setRestoreError(message(error)), () => {
       if (fileInput.current) fileInput.current.value = '';
-    }
+    });
   }
 
   const detected = discovery?.tools.filter(tool => tool.discovered || ['available', 'app_present'].includes(tool.host_probe?.status ?? '')) ?? [];
@@ -1169,9 +1118,11 @@ export default function App() {
     />
   );
 
-  const selectionBusy = discovering || walletBusy || backupBusy || restoreBusy || exportBusy || restoreProjectsBusy || restoreJobsBusy || restoreJobDetailBusy;
-  const managementBusy = selectionBusy || registering || bindingBusy;
-  const walletOperationBusy = walletBusy || backupBusy || restoreBusy || exportBusy;
+  const walletBusy = active === 'wallet';
+  const backupBusy = active === 'backup' || active === 'createBackup';
+  const walletOperationBusy = walletBusy || backupBusy || active === 'restore' || active === 'export';
+  const selectionBusy = discovering || walletOperationBusy || restoreProjectsBusy || restoreJobsBusy || restoreJobDetailBusy;
+  const managementBusy = selectionBusy || active === 'register' || active === 'binding';
   const restoreReadBusy = restoreProjectsBusy || restoreJobsBusy || restoreJobDetailBusy;
   const stagedSavedBackup = backups.find(backup => backup.backup_id === stagedRestore?.backup_id);
   const restoreBackupIds = [...backups.map(backup => backup.backup_id), ...legacyBackupIds];
@@ -1203,9 +1154,7 @@ export default function App() {
     setWorkspaceAuthorized('');
     setWorkspaceRevoked('');
     setRevokePending('');
-    operationLock.current = true;
-    setBindingBusy(true);
-    try {
+    return runOperation('binding', async () => {
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
       const project = await post<AuthorizedProject>('/api/workspaces/authorize', session.token, {
@@ -1220,21 +1169,16 @@ export default function App() {
       setShareWith('');
       setProjectRefresh(value => value + 1);
       setSyncRefreshCounter(value => value + 1);
-    } catch (error) {
+    }, error => {
       if (version === bindingVersion.current) setToolError(message(error));
-    } finally {
-      setBindingBusy(false);
-      operationLock.current = false;
-    }
+    });
   }
 
   async function revokeWorkspace(path: string) {
     if (!session || session.kind !== 'local' || path !== projectPath.trim() || operationLock.current) return;
     const { token } = session;
-    operationLock.current = true;
-    setBindingBusy(true);
-    invalidateBinding();
-    try {
+    return runOperation('binding', async () => {
+      invalidateBinding();
       await checkRuntime();
       const revoked = await post<{ status: string; project_path: string }>(ENDPOINTS.revokeWorkspace, token, { project_path: path, confirm: true });
       if (token !== sessionToken.current) return;
@@ -1249,20 +1193,15 @@ export default function App() {
       setProjectRefresh(value => value + 1);
       setSyncRefreshCounter(value => value + 1);
       await loadUnified(0, token);
-    } catch (error) {
+    }, error => {
       if (token === sessionToken.current) setToolError(message(error));
-    } finally {
-      setBindingBusy(false);
-      operationLock.current = false;
-    }
+    });
   }
 
   async function previewDualBinding(perPrompt = false) {
     if (!session || !backendReady || !selectedTool || !projectPath.trim() || operationLock.current || renderedVersion !== bindingVersion.current) return;
     const version = invalidateBinding();
-    operationLock.current = true;
-    setBindingBusy(true);
-    try {
+    return runOperation('binding', async () => {
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
       const plan = await request<NonNullable<typeof bindingPlan>>(ENDPOINTS.planTool, {
@@ -1281,12 +1220,9 @@ export default function App() {
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
       setBindingPlan(plan);
-    } catch (error) {
+    }, error => {
       if (version === bindingVersion.current) setToolError(message(error));
-    } finally {
-      setBindingBusy(false);
-      operationLock.current = false;
-    }
+    });
   }
 
   async function confirmDualBinding() {
@@ -1294,9 +1230,7 @@ export default function App() {
     const version = invalidateBinding();
     const { token } = session;
     const { project_path, tool_id, plan_hash } = bindingPlan;
-    operationLock.current = true;
-    setBindingBusy(true);
-    try {
+    return runOperation('binding', async () => {
       await checkRuntime(version);
       if (version !== bindingVersion.current) return;
       const receipt = await post<NonNullable<typeof bindingReceipt>>(ENDPOINTS.applyTool, token, { plan_hash });
@@ -1305,12 +1239,9 @@ export default function App() {
       setBindingReceipt({ ...receipt, project_path, tool_id });
       await discover(token);
       setSyncRefreshCounter(n => n + 1);
-    } catch (error) {
+    }, error => {
       if (version === bindingVersion.current) setToolError(message(error));
-    } finally {
-      setBindingBusy(false);
-      operationLock.current = false;
-    }
+    });
   }
 
   function selectConnectionMode(mode: 'auto' | 'manual') {
@@ -1791,7 +1722,7 @@ export default function App() {
                     }}
                   />
                   <button id="register-tool" className="primary" type="submit" disabled={!session || !backendReady || managementBusy || !input.trim()}>
-                    {registering ? t('Registering…') : t('Save tool location')}
+                    {active === 'register' ? t('Registering…') : t('Save tool location')}
                   </button>
                 </form>
                 <p className="sub">{t('Example: Cursor · /Applications/Cursor.app')}</p>
@@ -2083,7 +2014,7 @@ export default function App() {
                         disabled={!backendReady || !session || walletOperationBusy || restoreReadBusy || Boolean(stagedRestore) || Boolean(activationUncertain) || restored || (!restoreBackupIds.length && !importedSnapshot) || (!restoreRecoveryCode.trim() && !vaultKeyHandle) || discovery?.capabilities.restore === false}
                         onClick={() => void handlePrepareRestore()}
                       >
-                        {restoreBusy ? t('Verifying…') : t('Check backup')}
+                        {active === 'restore' ? t('Verifying…') : t('Check backup')}
                       </button>
                       <button id="import" disabled={walletOperationBusy} onClick={() => fileInput.current?.click()}>
                         {t('Choose backup file')}

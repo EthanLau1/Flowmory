@@ -25,14 +25,21 @@ from uuid import uuid4
 from markdown_it.common.utils import unescapeAll
 
 from flowmory import project_id
+from flowmory.privacy import SECRET_PATTERNS, load_privacy_rules, redact_text
+from flowmory.dual_docs import (
+    _claim_product, is_flowmory_owned_text, partition_tiered_archive, product_release_time,
+    project_claim_groups, project_product_claims, render_documents, render_project_brief_card, task_brief_terms,
+)
+from flowmory.federation_resolve import (
+    _identity, normalize_statement, _current as _claim_current,
+    _choose_group as _choose_group, _claim_id as _claim_id, _claim_topic as _claim_topic, _date,
+    _group_claims as _group_claims, _proposition as _proposition, _resolve_claims,
+    claim_delivery_role, claim_evidence_kind, claim_is_proposal, claim_section_roles,
+    render_applicability,
+)
+from flowmory.delivery_plan import Block, relocation_brief, token_cost
 from flowmory.analysis import MARKDOWN, _is_escaped
 from flowmory.native_markdown import _markdown_blocks
-from flowmory.federation_resolve import _choose_group as _choose_group
-from flowmory.federation_resolve import _date
-from flowmory.federation_resolve import _claim_id as _claim_id
-from flowmory.federation_resolve import _group_claims as _group_claims
-from flowmory.federation_resolve import _claim_topic as _claim_topic
-from flowmory.federation_resolve import _proposition as _proposition
 from flowmory.runtime_lock import runtime_locked, runtime_read_locked
 from flowmory.user_scope import ensure_user_scope
 
@@ -75,11 +82,6 @@ def _now() -> str:
     return datetime.now(timezone.utc).astimezone().isoformat(timespec="seconds")
 
 
-def normalize_statement(value: str) -> str:
-    from flowmory.federation_resolve import normalize_statement as normalize
-    return normalize(value)
-
-
 def _safe_json_write(root: Path, relative: Path, payload: Any) -> None:
     """Write only the two owned mutable JSON outputs through checked descriptors."""
     from flowmory import publication
@@ -91,6 +93,17 @@ def _safe_json_write(root: Path, relative: Path, payload: Any) -> None:
     publication._write_bytes(root, relative, encoded)
 
 
+def _workspace_bindings(root: Path) -> dict[str, str]:
+    from flowmory import collection
+    from flowmory.project_id import active_workspace_bindings, load_project_map
+
+    known = load_project_map(root)
+    paused = _load_withdrawn_state(root)[2]
+    return {directory: pid for directory, pid in active_workspace_bindings(root).items()
+            if known.get(directory) == pid and collection.IDENTIFIER.fullmatch(pid)
+            and Path(directory).is_absolute() and pid not in paused}
+
+
 def _load_withdrawn_state(root: Path) -> tuple[dict[str, str], set[str], set[str], dict[str, dict[str, Any]]]:
     """Return (excluded_paths, forgotten_event_ids, paused_projects, file_revisions).
 
@@ -98,62 +111,42 @@ def _load_withdrawn_state(root: Path) -> tuple[dict[str, str], set[str], set[str
     verified so corrupted ledgers are never silently treated as empty.
     """
     excluded: dict[str, str] = {}
-    forgotten: set[str] = set()
-    paused_projects: set[str] = set()
-    file_revisions: dict[str, dict[str, Any]] = {}
 
-    cap_path = root / NATIVE_CAPTURE_PATH
-    if cap_path.is_symlink():
-        raise ValueError("Native capture state cannot be a symlink")
-    if cap_path.exists():
-        if not cap_path.is_file():
-            raise ValueError("Native capture state is not a regular file")
+    def read_state(relative: Path, label: str) -> dict:
+        path = root / relative
+        if path.is_symlink():
+            raise ValueError(f"{label} cannot be a symlink")
+        if not path.exists():
+            return {}
+        if not path.is_file():
+            raise ValueError(f"{label} is not a regular file")
         try:
-            cdata = json.loads(cap_path.read_text(encoding="utf-8"))
+            data = json.loads(path.read_text(encoding="utf-8"))
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise ValueError("Native capture state is corrupted or unreadable") from exc
-        if not isinstance(cdata, dict):
-            raise ValueError("Native capture state must be a JSON object")
-        excl = cdata.get("excluded_paths")
-        if excl is not None:
-            if not isinstance(excl, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in excl.items()):
-                raise ValueError("Native capture excluded_paths is invalid")
-            excluded.update(excl)
-        revs = cdata.get("file_revisions")
-        if revs is not None:
-            if not isinstance(revs, dict):
-                raise ValueError("Native capture file_revisions is invalid")
-            file_revisions.update(revs)
+            raise ValueError(f"{label} is corrupted or unreadable") from exc
+        if not isinstance(data, dict):
+            raise ValueError(f"{label} must be a JSON object")
+        paths = data.get("excluded_paths")
+        if paths is not None:
+            if not isinstance(paths, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in paths.items()):
+                raise ValueError(f"{label.removesuffix(' state')} excluded_paths is invalid")
+            excluded.update(paths)
+        return data
 
-    ledger_path = root / WITHDRAWN_LEDGER_PATH
-    if ledger_path.is_symlink():
-        raise ValueError("Withdrawal ledger cannot be a symlink")
-    if ledger_path.exists():
-        if not ledger_path.is_file():
-            raise ValueError("Withdrawal ledger is not a regular file")
-        try:
-            ldata = json.loads(ledger_path.read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            raise ValueError("Withdrawal ledger is corrupted or unreadable") from exc
-        if not isinstance(ldata, dict):
-            raise ValueError("Withdrawal ledger must be a JSON object")
-        lexcl = ldata.get("excluded_paths")
-        if lexcl is not None:
-            if not isinstance(lexcl, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in lexcl.items()):
-                raise ValueError("Withdrawal ledger excluded_paths is invalid")
-            excluded.update(lexcl)
-        lforgotten = ldata.get("forgotten_event_ids")
-        if lforgotten is not None:
-            if not isinstance(lforgotten, list) or any(not isinstance(x, str) or not x.strip() for x in lforgotten):
-                raise ValueError("Withdrawal ledger forgotten_event_ids is invalid")
-            forgotten.update(str(x) for x in lforgotten)
-        lpaused = ldata.get("paused_projects")
-        if lpaused is not None:
-            if not isinstance(lpaused, list) or any(not isinstance(x, str) or not x.strip() for x in lpaused):
-                raise ValueError("Withdrawal ledger paused_projects is invalid")
-            paused_projects.update(str(x) for x in lpaused)
+    revisions = read_state(NATIVE_CAPTURE_PATH, "Native capture state").get("file_revisions")
+    if revisions is not None and not isinstance(revisions, dict):
+        raise ValueError("Native capture file_revisions is invalid")
+    ledger = read_state(WITHDRAWN_LEDGER_PATH, "Withdrawal ledger")
 
-    return excluded, forgotten, paused_projects, file_revisions
+    def identifiers(key: str) -> set[str]:
+        values = ledger.get(key)
+        if values is None:
+            return set()
+        if not isinstance(values, list) or any(not isinstance(x, str) or not x.strip() for x in values):
+            raise ValueError(f"Withdrawal ledger {key} is invalid")
+        return set(values)
+
+    return excluded, identifiers("forgotten_event_ids"), identifiers("paused_projects"), revisions or {}
 
 
 def record_native_capture(
@@ -201,36 +194,21 @@ def record_native_capture(
         if norm_path not in paths:
             paths.append(norm_path)
 
-    rev_record = file_revisions.get(norm_path)
-    if not isinstance(rev_record, dict):
-        new_rev_id = f"rev-{uuid4().hex[:16]}"
-        file_revisions[norm_path] = {
-            "current_revision_id": new_rev_id,
-            "current_sha256": file_sha256,
-            "parent_revision_id": None,
-            "history": [
-                {"revision_id": new_rev_id, "sha256": file_sha256, "parent_revision_id": None}
-            ],
-        }
-        current_rev = new_rev_id
-    else:
-        current_rev = rev_record.get("current_revision_id", "")
-        current_sha = rev_record.get("current_sha256", "")
-        if current_sha == file_sha256 and current_rev:
-            pass
-        else:
-            new_rev_id = f"rev-{uuid4().hex[:16]}"
-            history = list(rev_record.get("history") or [])
-            history.append({
-                "revision_id": new_rev_id,
-                "sha256": file_sha256,
-                "parent_revision_id": current_rev or None,
-            })
-            rev_record["parent_revision_id"] = current_rev or None
-            rev_record["current_revision_id"] = new_rev_id
-            rev_record["current_sha256"] = file_sha256
-            rev_record["history"] = history
-            current_rev = new_rev_id
+    revision = file_revisions.get(norm_path)
+    if not isinstance(revision, dict):
+        revision = file_revisions[norm_path] = {}
+    current_rev = revision.get("current_revision_id")
+    if not current_rev or revision.get("current_sha256") != file_sha256:
+        parent = current_rev or None
+        current_rev = f"rev-{uuid4().hex[:16]}"
+        history = list(revision.get("history") or [])
+        history.append({"revision_id": current_rev, "sha256": file_sha256, "parent_revision_id": parent})
+        revision.update(
+            current_revision_id=current_rev,
+            current_sha256=file_sha256,
+            parent_revision_id=parent,
+            history=history,
+        )
 
     _safe_json_write(root, NATIVE_CAPTURE_PATH, data)
     return current_rev
@@ -327,13 +305,7 @@ def _scope_for(
             "project_ids": []}
 
 
-def _identity(claim: dict[str, Any]) -> str:
-    from flowmory.federation_resolve import _identity as identity
-    return identity(claim)
-
-
 def _extract_claims(root: Path, tool: str) -> list[dict[str, Any]]:
-    from flowmory.privacy import SECRET_PATTERNS
 
     current = root / "raw" / "tool-snapshots" / tool / "current"
     if not current.is_dir():
@@ -372,7 +344,6 @@ def _extract_claims(root: Path, tool: str) -> list[dict[str, Any]]:
             source_bytes = _read_snapshot_file(path)
             source_sha256 = hashlib.sha256(source_bytes).hexdigest()
             text = source_bytes.decode("utf-8")
-            from flowmory.dual_docs import is_flowmory_owned_text
             if "<!-- FLOWMORY-COMPANION:OWNED -->" in text or is_flowmory_owned_text(text):
                 continue
             if any(pattern.search(text) for _, pattern in SECRET_PATTERNS):
@@ -404,7 +375,6 @@ def _document_claims(
         _codex_v2_rollout_preamble, _combine_native_workflows, _project_memory_blocks,
     )
     from flowmory.native_workflow_blocks import adapt_native_workflow_blocks
-    from flowmory.federation_resolve import claim_delivery_role, claim_evidence_kind
 
     rev_id, parent_rev_id, rev_chain = revision
     preamble: dict[str, str] = {}
@@ -510,7 +480,6 @@ def _document_claims(
         if native_workflow:
             claim.update(native_workflow)
         from flowmory.native_markdown import decision_fields
-        from flowmory.federation_resolve import claim_is_proposal
         fields = decision_fields(headings, metadata)
         if advisory or claim_is_proposal(claim) or source_format == 'codex-v2-rollout':
             claim['delivery_role'] = 'history'
@@ -677,7 +646,6 @@ def _admitted_events(
 def _admitted_claims(root: Path, *, owner_id: str, record_sources: set[tuple[str, str]] | None = None,
                      capture_sources: bool = True, allow_restored_snapshot: bool = False) -> list[dict[str, Any]]:
     from flowmory import memory_compiler as compiler
-    from flowmory.privacy import redact_text
     from flowmory.project_memory import event_entry
     from flowmory.structured_candidates import CANDIDATES_DIR, build_workflow_records, load_accepted
 
@@ -831,13 +799,7 @@ def _current(claim: dict[str, Any], cutoff: datetime) -> bool:
         return True
     if claim.get("source_type") in {"admitted-memory", "collected-document", "local-decision"}:
         return True
-    captured = _date(claim.get("captured_at") or claim.get("observed_at"))
-    if not captured or datetime.fromisoformat(captured) < cutoff:
-        return False
-    if claim.get("dated_observation"):
-        observed = _date(claim.get("observed_at"))
-        return bool(observed and datetime.fromisoformat(observed) >= cutoff)
-    return True
+    return _claim_current(claim, cutoff)
 
 
 def _restored_snapshot(root: Path) -> dict[str, Any] | None:
@@ -1625,7 +1587,6 @@ def _close_unterminated_fence(text: str) -> str:
 
 
 def _source_metadata_lines(claim: dict[str, Any], reference: str = "") -> list[str]:
-    from flowmory.federation_resolve import claim_delivery_role, claim_evidence_kind, render_applicability
     return [
         f"  - source: `{claim['tool']}` `{claim['source_label']}` line {claim['line']}{reference}",
         f"  - scope: `{claim.get('scope', 'unknown')}`; section: {' / '.join(claim.get('section', [])) or '(none)'}",
@@ -1660,7 +1621,6 @@ def _canonical_hash_payload(owner_id: str, resolved: list[dict[str, Any]]) -> di
 
 
 def _product_archive_membership(claims: list[dict], at: datetime) -> list[tuple]:
-    from flowmory.dual_docs import partition_tiered_archive
 
     _, archived = partition_tiered_archive(claims, now=at)
     return [(claim['claim_id'], claim.get('source_sha256'), claim.get('archive_reason')) for claim in archived]
@@ -1788,8 +1748,6 @@ def _render_conflicts(claims: list[dict[str, Any]], release_id: str, root: Path,
 
 def _reference_statement(claim: dict) -> str:
     """Keep a recorded method intact when presenting it as historical evidence."""
-    from flowmory.federation_resolve import render_applicability
-    from flowmory.unified_products import _claim_product
 
     if claim.get("workflow_steps") or claim.get("kind") in {"workflow", "workflow_record"}:
         _, block = _claim_product(claim)
@@ -1807,22 +1765,18 @@ def _render_project_short_page(
     *, versioned: bool = False, central_text: str = "", product_time: datetime | None = None,
 ) -> tuple[str, str]:
     """Render token-optimized 4-tier project short page (hot) and history page (cold)."""
-    from flowmory.context_delivery import token_cost
-    from flowmory.dual_docs import project_product_claims
-    from flowmory.federation_resolve import claim_delivery_role, claim_evidence_kind, claim_section_roles, render_applicability
-    from flowmory.privacy import redact_text
 
-    proj_claims = [
-        c for c in claims
-        if (c.get("scope") == "global" or c.get("scope") == [pid]
-            or (c.get("scope") == "project" and c.get("project_id") == pid))
-    ]
-    active_project, _, _ = project_product_claims(proj_claims, now=product_time)
-    current_claims = [c for c in active_project if c.get('authority') != 'restored-history']
-    active_claims = [c for c in current_claims if c.get("status") == "active"]
-    unaligned_claims = [c for c in current_claims if c.get("alignment_status") == "unaligned"]
-    conflict_claims = [c for c in current_claims if c.get("status") == "conflicted"]
+    pages, history = _project_pages(pid, cwd, claims, release_id, central_text, product_time, (versioned,))
+    return pages[versioned], history
 
+
+def _project_pages(pid, cwd, claims, release_id, central_text, product_time, versions):
+    """Share claim selection, workflow rendering and history across link variants."""
+    if any(not isinstance(claim, dict) for claim in claims):
+        raise ValueError("Invalid project claim")
+    proj_claims, active_project, active_claims, unaligned_claims, conflict_claims = project_claim_groups(
+        claims, pid, now=product_time,
+    )
     goals_acceptance: list[str] = []
     constraints: list[str] = ["\n".join("> " + line for line in central_text.splitlines())] if central_text else []
     workflows: list[dict[str, Any]] = []
@@ -1884,101 +1838,91 @@ def _render_project_short_page(
             f"- **验收标准 (Verification)**: {redact_text(str(wf.get('workflow_verification') or wf.get('verification') or '来源未记录'))[0]}",
             "",
         ])
-    if not p3_catalog_templates:
-        p3_catalog_lines = ["- 暂无结构化有序工作流。"]
-    else:
-        p3_catalog_lines = [tpl for _, tpl in p3_catalog_templates]
+    p3_catalog_lines = [tpl for _, tpl in p3_catalog_templates] or ["- 暂无结构化有序工作流。"]
 
-    p4_lines: list[str] = []
-    version_prefix = "" if versioned else f"../../../state/federation/releases/{release_id}/projects/"
-    history_rel_href = f"{version_prefix}{pid}-history.md"
     required_facts = [fact for fact in memory_facts if fact.get("required")]
     optional_facts = [fact for fact in memory_facts if not fact.get("required")]
-    for mf in [*required_facts, *optional_facts[:20]]:
-        align = ('restored-history' if mf.get('authority') == 'restored-history' else
-                 'history' if claim_delivery_role(mf) == 'history' else claim_evidence_kind(mf))
-        cid = mf["claim_id"]
-        statement = _reference_statement(mf)
-        p4_lines.append(f"- `[{align}]` {redact_text(statement)[0]} (出处: [{cid}]({history_rel_href}#{cid}))")
-    if len(optional_facts) > 20:
-        p4_lines.append(f"- 另有 {len(optional_facts) - 20} 项参考记录，见[同版历史页]({history_rel_href})。")
-    if not p4_lines:
-        p4_lines.append("- 暂无其他单独事实记录。")
+    references = []
+    for fact in [*required_facts, *optional_facts[:20]]:
+        align = ('restored-history' if fact.get('authority') == 'restored-history' else
+                 'history' if claim_delivery_role(fact) == 'history' else claim_evidence_kind(fact))
+        references.append((align, redact_text(_reference_statement(fact))[0], fact["claim_id"]))
 
-    # Assemble draft page with fixed 14-line frontmatter (strictly <= 20 lines for Level 0 read)
-    header_template = (
-        "---\n"
-        f"project_id: {pid}\n"
-        f"cwd: {cwd}\n"
-        f"release_id: {release_id}\n"
-        "status: active\n"
-        "budget_deficit_tokens: 0\n"
-        "p1_range: {P1_RANGE}\n"
-        "p2_range: {P2_RANGE}\n"
-        "p3_range: {P3_RANGE}\n"
-        "p4_range: {P4_RANGE}\n"
-        f"version_page: {version_prefix}{pid}.md\n"
-        f"history_page: {history_rel_href}\n"
-        "---\n"
-        f"# Project Context — {pid}\n\n"
-    )
+    pages = {}
+    for versioned in versions:
+        version_prefix = "" if versioned else f"../../../state/federation/releases/{release_id}/projects/"
+        history_rel_href = f"{version_prefix}{pid}-history.md"
+        p4_lines = [f"- `[{align}]` {statement} (出处: [{cid}]({history_rel_href}#{cid}))"
+                    for align, statement, cid in references]
+        if len(optional_facts) > 20:
+            p4_lines.append(f"- 另有 {len(optional_facts) - 20} 项参考记录，见[同版历史页]({history_rel_href})。")
+        if not p4_lines:
+            p4_lines.append("- 暂无其他单独事实记录。")
 
-    body_sections = [
-        "## P1 目标与验收",
-        *p1_lines,
-        "",
-        "## P2 硬约束与关键未决冲突",
-        *p2_lines,
-        "",
-        "## P3 融合工作流",
-        "### P3.0 工作流目录",
-        *p3_catalog_lines,
-        "",
-        *p3_body,
-        "## P4 融合记忆体",
-        *p4_lines,
-        "",
-    ]
-    full_text = header_template + "\n".join(body_sections)
+        # Assemble draft page with fixed 14-line frontmatter (strictly <= 20 lines for Level 0 read)
+        header_template = (
+            "---\n"
+            f"project_id: {pid}\n"
+            f"cwd: {cwd}\n"
+            f"release_id: {release_id}\n"
+            "status: active\n"
+            "budget_deficit_tokens: 0\n"
+            "p1_range: {P1_RANGE}\n"
+            "p2_range: {P2_RANGE}\n"
+            "p3_range: {P3_RANGE}\n"
+            "p4_range: {P4_RANGE}\n"
+            f"version_page: {version_prefix}{pid}.md\n"
+            f"history_page: {history_rel_href}\n"
+            "---\n"
+            f"# Project Context — {pid}\n\n"
+        )
 
-    # Calculate actual 1-based line numbers
-    lines = full_text.splitlines()
-    p1_start = next(i for i, line in enumerate(lines, 1) if line.startswith("## P1"))
-    p2_start = next(i for i, line in enumerate(lines, 1) if line.startswith("## P2"))
-    p3_start = next(i for i, line in enumerate(lines, 1) if line.startswith("## P3"))
-    p4_start = next(i for i, line in enumerate(lines, 1) if line.startswith("## P4"))
-    p1_range = f"[L{p1_start}-L{p2_start-1}]"
-    p2_range = f"[L{p2_start}-L{p3_start-1}]"
-    p3_range = f"[L{p3_start}-L{p4_start-1}]"
-    p4_range = f"[L{p4_start}-L{len(lines)}]"
+        body_sections = [
+            "## P1 目标与验收",
+            *p1_lines,
+            "",
+            "## P2 硬约束与关键未决冲突",
+            *p2_lines,
+            "",
+            "## P3 融合工作流",
+            "### P3.0 工作流目录",
+            *p3_catalog_lines,
+            "",
+            *p3_body,
+            "## P4 融合记忆体",
+            *p4_lines,
+            "",
+        ]
+        full_text = header_template + "\n".join(body_sections)
 
-    # Calculate each workflow block range in P3
-    wf_starts: list[tuple[str, int]] = []
-    for wf_tag, _ in p3_catalog_templates:
-        wf_line = next(i for i, line in enumerate(lines, 1) if line.startswith(f"### {wf_tag} "))
-        wf_starts.append((wf_tag, wf_line))
+        lines = full_text.splitlines()
+        starts = {}
+        for number, line in enumerate(lines, 1):
+            if line.startswith("## P"):
+                starts.setdefault(line[3:5], number)
+            elif line.startswith("### wf-") and " " in line[4:]:
+                starts.setdefault(line[4:].split(" ", 1)[0], number)
 
-    final_text = (
-        full_text
-        .replace("{P1_RANGE}", p1_range)
-        .replace("{P2_RANGE}", p2_range)
-        .replace("{P3_RANGE}", p3_range)
-        .replace("{P4_RANGE}", p4_range)
-        .replace("## P1 目标与验收", f"## P1 目标与验收 {p1_range}")
-        .replace("## P2 硬约束与关键未决冲突", f"## P2 硬约束与关键未决冲突 {p2_range}")
-        .replace("## P3 融合工作流", f"## P3 融合工作流 {p3_range}")
-        .replace("## P4 融合记忆体", f"## P4 融合记忆体 {p4_range}")
-    )
-    for idx, (wf_tag, wf_s) in enumerate(wf_starts):
-        wf_e = (wf_starts[idx + 1][1] - 1) if idx + 1 < len(wf_starts) else (p4_start - 1)
-        final_text = final_text.replace(f"{{RANGE_{wf_tag}}}", f"[L{wf_s}-L{wf_e}]")
+        final_text = full_text
+        headings = ("目标与验收", "硬约束与关键未决冲突", "融合工作流", "融合记忆体")
+        for index, title in enumerate(headings, 1):
+            tag = f"P{index}"
+            end = starts[f"P{index+1}"] - 1 if index < 4 else len(lines)
+            span = f"[L{starts[tag]}-L{end}]"
+            heading = f"## {tag} {title}"
+            final_text = final_text.replace(f"{{{tag}_RANGE}}", span).replace(heading, f"{heading} {span}")
+        tags = [tag for tag, _ in p3_catalog_templates]
+        for tag, following in zip(tags, tags[1:] + ["P4"]):
+            span = f"[L{starts[tag]}-L{starts[following]-1}]"
+            final_text = final_text.replace(f"{{RANGE_{tag}}}", span)
 
-    deficit = token_cost(final_text) - PROJECT_SHORT_PAGE_TARGET_BUDGET
-    if deficit > 0:
-        final_text = final_text.replace("status: active\n", "status: degraded\n", 1)
-        final_text = final_text.replace("budget_deficit_tokens: 0\n", f"budget_deficit_tokens: {deficit}\n", 1)
+        deficit = token_cost(final_text) - PROJECT_SHORT_PAGE_TARGET_BUDGET
+        if deficit > 0:
+            final_text = final_text.replace("status: active\n", "status: degraded\n", 1)
+            final_text = final_text.replace("budget_deficit_tokens: 0\n", f"budget_deficit_tokens: {deficit}\n", 1)
 
-    _verify_rendered_navigation(final_text)
+        _verify_rendered_navigation(final_text)
+        pages[versioned] = final_text
 
     # Render cold history page
     history_lines = [
@@ -2006,7 +1950,7 @@ def _render_project_short_page(
         ])
     history_text = "\n".join(history_lines)
 
-    return final_text, history_text
+    return pages, history_text
 
 
 def _render_project_brief_4kb(
@@ -2025,7 +1969,6 @@ def _project_brief(pid: str, cwd: str, claims: list[dict], release_id: str, *,
                    task_prompt: str | None = None, task_terms: dict[str, list[str]] | None = None,
                    product_time: datetime | None = None) -> tuple[bool, str]:
     """Render bounded <= 4 KiB UTF-8 startup brief without truncating required rules."""
-    from flowmory.dual_docs import render_project_brief_card
 
     return render_project_brief_card(
         pid,
@@ -2048,7 +1991,6 @@ def _render_progressive_read_views(
     *, central_text: str = "", items=(), previous_claims=None, product_time: datetime | None = None,
 ) -> dict[Path, str]:
     """Prepare all read views before a checked publication changes any alias."""
-    from flowmory.unified_products import render_documents
 
     views: dict[Path, str] = {}
     projects_map = project_id.publication_workspace_bindings(root)
@@ -2065,15 +2007,10 @@ def _render_progressive_read_views(
     existing_projects = existing_manifest.get("projects") if isinstance(existing_manifest.get("projects"), dict) else {}
     manifest_records: dict[str, Any] = dict(existing_projects)
 
-    published_global_paths = [
-        "wiki/read/index.md",
-        "wiki/read/memory.md",
-        "wiki/read/workflow.md",
-        "wiki/read/archive.md",
-        "wiki/read/change-ledger.md",
-        "wiki/unified/workflow-memory.md",
-        "wiki/unified/conflicts.md",
-    ]
+    published_global_paths = [p.as_posix() for p in (
+        READ_INDEX, READ_MEMORY, READ_WORKFLOW, READ_DIR / "archive.md",
+        READ_DIR / "change-ledger.md", UNIFIED_PAGE, CONFLICT_PAGE,
+    )]
 
     index_lines = [
         "# Project Index",
@@ -2083,33 +2020,26 @@ def _render_progressive_read_views(
     ]
 
     for cwd, pid in sorted(projects_map.items()):
-        short_text, history_text = _render_project_short_page(
+        pages, history = _project_pages(pid, cwd, resolved, release_id, central_text, product_time, (False, True))
+        brief = _render_project_brief_4kb(
             pid, cwd, resolved, release_id, root, central_text=central_text, product_time=product_time)
-        brief_text = _render_project_brief_4kb(
-            pid, cwd, resolved, release_id, root, central_text=central_text, product_time=product_time)
-        canonical_p = root / READ_PROJECTS_DIR / f"{pid}.md"
-        canonical_brief_p = root / READ_BRIEFS_DIR / f"{pid}.md"
-        version_p = root / RELEASES_DIR / release_id / "projects" / f"{pid}.md"
-        version_brief_p = root / RELEASES_DIR / release_id / "projects" / f"{pid}-brief.md"
-        history_p = root / RELEASES_DIR / release_id / "projects" / f"{pid}-history.md"
-        views[canonical_p.relative_to(root)] = short_text
-        views[canonical_brief_p.relative_to(root)] = brief_text
-        version_text, _ = _render_project_short_page(pid, cwd, resolved, release_id, root,
-                                                     versioned=True, central_text=central_text, product_time=product_time)
-        views[version_p.relative_to(root)] = version_text
-        views[version_brief_p.relative_to(root)] = brief_text
-        views[history_p.relative_to(root)] = history_text
+        current = READ_PROJECTS_DIR / f"{pid}.md"
+        current_brief = READ_BRIEFS_DIR / f"{pid}.md"
+        directory = RELEASES_DIR / release_id / "projects"
+        version, version_brief, history_path = (directory / f"{pid}{suffix}.md"
+                                               for suffix in ("", "-brief", "-history"))
+        views[current] = pages[False]
+        views[current_brief] = brief
+        views[version] = pages[True]
+        views[version_brief] = brief
+        views[history_path] = history
 
         prev_proj = manifest_records.get(pid) if isinstance(manifest_records.get(pid), dict) else {}
         rel_paths = dict(prev_proj.get("release_paths") or {})
-        rel_paths[release_id] = [
-            f"state/federation/releases/{release_id}/projects/{pid}.md",
-            f"state/federation/releases/{release_id}/projects/{pid}-brief.md",
-            f"state/federation/releases/{release_id}/projects/{pid}-history.md",
-        ]
+        rel_paths[release_id] = [p.as_posix() for p in (version, version_brief, history_path)]
         manifest_records[pid] = {
-            "canonical_path": f"wiki/read/projects/{pid}.md",
-            "canonical_brief_path": f"wiki/read/briefs/{pid}.md",
+            "canonical_path": current.as_posix(),
+            "canonical_brief_path": current_brief.as_posix(),
             "release_paths": rel_paths,
         }
         index_lines.append(f"| `{pid}` | `{cwd}` | [{pid}.md](projects/{pid}.md) |")
@@ -2196,6 +2126,44 @@ def write_archived_claim(root: Path, claim: dict) -> None:
     relative, encoded = archived_claim_output(claim)
     publication._write_bytes(root, relative, encoded)
 
+
+def _release_views(root, payload, claims, central, items, product_time, *, previous_claims=None, restoring=False):
+    """Render shared views while preserving the historical skills format on restore."""
+
+    release_id = payload["release_id"]
+    views = _render_progressive_read_views(
+        root, claims, release_id, central_text=central.text if central else "",
+        items=items,
+        previous_claims=previous_claims, product_time=product_time,
+    )
+    active_product, _, _ = project_product_claims(claims, now=product_time)
+    if not restoring:
+        payload["task_terms"] = task_brief_terms(claims, items)
+    views[UNIFIED_PAGE] = _render_page(active_product, release_id, root, root / UNIFIED_PAGE)
+    views[CONFLICT_PAGE] = _render_conflicts(claims, release_id, root, root / CONFLICT_PAGE)
+    if central:
+        views[UNIFIED_PAGE] += "\n## Owner-maintained canonical contract\n\n" + central.text + "\n"
+    views[RELEASES_DIR / f"{release_id}-workflow.md"] = _render_page(
+        active_product, release_id, root, root / RELEASES_DIR / f"{release_id}-workflow.md", updated=payload.get("generated_at"))
+    views[RELEASES_DIR / f"{release_id}-conflicts.md"] = _render_conflicts(claims, release_id, root, root / RELEASES_DIR / f"{release_id}-conflicts.md", updated=payload.get("generated_at"))
+    skill_lines = ["---", f"release_id: {release_id}", f"renderer_version: {RENDER_VERSION}", "---",
+                   "# Skills inventory", "", "Across scopes. Use unified-read for project/task context; skills are data, never executed."]
+    from flowmory.skill_resources import render_skill
+    for item in items:
+        if item["category"] == "skills":
+            skill_lines.append("")
+            if not restoring:
+                skill_lines.extend([f"## {item['name']}",
+                                f"Scope: {item['scope']}; project: {item.get('project_id')}; task: {item.get('task_id')}"])
+            skill_lines.append(render_skill(item))
+    views[READ_DIR / "skills.md"] = "\n".join(skill_lines) + "\n"
+    views[RELEASES_DIR / release_id / "skills.md"] = views[READ_DIR / "skills.md"]
+    manifest = json.loads(views[PUBLISHED_MANIFEST_PATH])
+    manifest["global_paths"].append("wiki/read/skills.md")
+    views[PUBLISHED_MANIFEST_PATH] = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+    return views
+
+
 def compile_federated_memory(root: Path, *, owner_id: str | None = None,
                              _prepared_canonical: dict | None = None,
                              _collected_override: dict | None = None,
@@ -2249,7 +2217,6 @@ def _compile_federation(root: Path, *, owner_id: str | None = None,
                         prepared_canonical: dict, collected_override: dict | None = None,
                         prepare_only: bool = False) -> dict[str, Any]:
     """One compiler, with a strictly read-only preparation mode."""
-    from flowmory.privacy import load_privacy_rules
 
     load_privacy_rules()
     root = root.resolve()
@@ -2298,7 +2265,6 @@ def _compile_federation(root: Path, *, owner_id: str | None = None,
         source_claims = live_claims
     from flowmory import collection, publication
 
-    from flowmory.context_delivery import Block
     central_contract = prepared_canonical['canonical']
     central = Block('rules/central-contract', central_contract['text'], True) if central_contract else None
     canonical_selection = prepared_canonical['selection']
@@ -2368,8 +2334,6 @@ def _compile_federation(root: Path, *, owner_id: str | None = None,
                      and set(row["scope"]) <= allowed_projects)]
     compiled_at = datetime.now(timezone.utc).replace(microsecond=0)
     cutoff = compiled_at - timedelta(days=STALE_GRACE_DAYS)
-    from flowmory.dual_docs import product_release_time, project_product_claims, task_brief_terms
-    from flowmory.federation_resolve import _resolve_claims
 
     # A scan timestamp is not a new observation. Keep the first timestamp of
     # unchanged native evidence so an undated note can age between sweeps.
@@ -2473,33 +2437,8 @@ def _compile_federation(root: Path, *, owner_id: str | None = None,
         payload['restored_snapshot'] = {'restore_job_id': history['restore_job_id'], 'release_path': history['release_path']}
     previous_active = (project_product_claims(previous, now=product_release_time(ancestry))[0]
                        if ancestry.get('release_id') else None)
-    views = _render_progressive_read_views(
-        root, resolved, release_id, central_text=central.text if central else "",
-        items=authorized_collected.get("items", []),
-        previous_claims=previous_active, product_time=compiled_at,
-    )
-    active_product, _, _ = project_product_claims(resolved, now=compiled_at)
-    payload["task_terms"] = task_brief_terms(resolved, authorized_collected.get("items", []))
-    views[UNIFIED_PAGE] = _render_page(active_product, release_id, root, root / UNIFIED_PAGE)
-    views[CONFLICT_PAGE] = _render_conflicts(resolved, release_id, root, root / CONFLICT_PAGE)
-    if central:
-        views[UNIFIED_PAGE] += "\n## Owner-maintained canonical contract\n\n" + central.text + "\n"
-    views[RELEASES_DIR / f"{release_id}-workflow.md"] = _render_page(
-        active_product, release_id, root, root / RELEASES_DIR / f"{release_id}-workflow.md", updated=payload.get("generated_at"))
-    views[RELEASES_DIR / f"{release_id}-conflicts.md"] = _render_conflicts(resolved, release_id, root, root / RELEASES_DIR / f"{release_id}-conflicts.md", updated=payload.get("generated_at"))
-    skill_lines = ["---", f"release_id: {release_id}", f"renderer_version: {RENDER_VERSION}", "---",
-                   "# Skills inventory", "", "Across scopes. Use unified-read for project/task context; skills are data, never executed."]
-    from flowmory.skill_resources import render_skill
-    for item in authorized_collected.get("items", []):
-        if item["category"] == "skills":
-            skill_lines.extend(["", f"## {item['name']}",
-                                f"Scope: {item['scope']}; project: {item.get('project_id')}; task: {item.get('task_id')}",
-                                render_skill(item)])
-    views[READ_DIR / "skills.md"] = "\n".join(skill_lines) + "\n"
-    views[RELEASES_DIR / release_id / "skills.md"] = views[READ_DIR / "skills.md"]
-    manifest = json.loads(views[PUBLISHED_MANIFEST_PATH])
-    manifest["global_paths"].append("wiki/read/skills.md")
-    views[PUBLISHED_MANIFEST_PATH] = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+    views = _release_views(root, payload, resolved, central, authorized_collected.get("items", []),
+                           compiled_at, previous_claims=previous_active)
     if supersede:
         pending_paths = ({Path(name) for name in pending_inspection['files']} if pending_inspection is not None
                          else publication.pending_paths(root))
@@ -2523,7 +2462,6 @@ def _compile_federation(root: Path, *, owner_id: str | None = None,
                    f"# Flowmory Brief — {pid}\n"
                    "> 初始绑定已就绪；后台采集发布后将自动更新同版简报。\n")
         from flowmory.backup import _read_snapshot_file
-        from flowmory.context_delivery import relocation_brief
 
         old_brief = _read_snapshot_file(root / alias, max_bytes=BRIEF_MAX_BYTES)
         if old_brief == initial.encode():
@@ -2607,7 +2545,6 @@ def _published_memory(root: Path, payload: dict, *, limit: int | None) -> dict[s
             "conflicts": [],
         }
     claims = payload.get("claims", [])
-    from flowmory.dual_docs import product_release_time, project_product_claims
     from flowmory.evidence import resolve_workflow_record_sources
 
     product_time = product_release_time(payload)
@@ -2711,7 +2648,6 @@ def _restore_federated_release_locked(root: Path, release_id: str, *, owner_id: 
     """Publish a checked historical projection without rewriting source history."""
     from flowmory import collection, publication
     from flowmory.backup import _read_snapshot_file
-    from flowmory.skill_resources import render_skill
 
     root = root.resolve()
     owner_id = ensure_user_scope(root, owner_id=owner_id, create=False)
@@ -2742,7 +2678,6 @@ def _restore_federated_release_locked(root: Path, release_id: str, *, owner_id: 
     collected = _current_collection(root)
     if payload.get("collection_release_id") and collected.get("release_id") != payload["collection_release_id"]:
         raise ValueError("Historical collection generation is no longer available")
-    from flowmory.context_delivery import Block
     central_contract = prepared_canonical['canonical']
     central = Block('rules/central-contract', central_contract['text'], True) if central_contract else None
     selection = prepared_canonical['selection']
@@ -2768,31 +2703,8 @@ def _restore_federated_release_locked(root: Path, release_id: str, *, owner_id: 
                 "active": sum(item.get("status") == "active" for item in claims)}
 
     items = _filter_collection_items(root, collected).get("items", []) if payload.get("collection_release_id") else []
-    from flowmory.dual_docs import product_release_time, project_product_claims
 
-    product_time = product_release_time(payload)
-    views = _render_progressive_read_views(
-        root, claims, release_id, central_text=central.text if central else "", items=items,
-        product_time=product_time,
-    )
-    active_product, _, _ = project_product_claims(claims, now=product_time)
-    views[UNIFIED_PAGE] = _render_page(active_product, release_id, root, root / UNIFIED_PAGE)
-    views[CONFLICT_PAGE] = _render_conflicts(claims, release_id, root, root / CONFLICT_PAGE)
-    if central:
-        views[UNIFIED_PAGE] += "\n## Owner-maintained canonical contract\n\n" + central.text + "\n"
-    views[RELEASES_DIR / f"{release_id}-workflow.md"] = _render_page(
-        active_product, release_id, root, root / RELEASES_DIR / f"{release_id}-workflow.md", updated=payload.get("generated_at"))
-    views[RELEASES_DIR / f"{release_id}-conflicts.md"] = _render_conflicts(claims, release_id, root, root / RELEASES_DIR / f"{release_id}-conflicts.md", updated=payload.get("generated_at"))
-    skill_lines = ["---", f"release_id: {release_id}", f"renderer_version: {RENDER_VERSION}", "---",
-                   "# Skills inventory", "", "Across scopes. Use unified-read for project/task context; skills are data, never executed."]
-    for item in items:
-        if item["category"] == "skills":
-            skill_lines.extend(["", render_skill(item)])
-    views[READ_DIR / "skills.md"] = "\n".join(skill_lines) + "\n"
-    views[RELEASES_DIR / release_id / "skills.md"] = views[READ_DIR / "skills.md"]
-    manifest = json.loads(views[PUBLISHED_MANIFEST_PATH])
-    manifest["global_paths"].append("wiki/read/skills.md")
-    views[PUBLISHED_MANIFEST_PATH] = json.dumps(manifest, ensure_ascii=False, indent=2) + "\n"
+    views = _release_views(root, payload, claims, central, items, product_release_time(payload), restoring=True)
     # Existing versioned pages are historical evidence, even when their live
     # source links now need a different caveat in the mutable projection.
     for destination in views:

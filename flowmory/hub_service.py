@@ -25,7 +25,7 @@ from flowmory.harvest import canonical_data_root
 from flowmory.project_id import ensure_project_id, resolve_project_root
 from flowmory.runtime_lock import runtime_locked, runtime_read_locked
 from flowmory.tool_registry import ToolRegistry
-from flowmory.state_io import now_iso
+from flowmory.state_io import read_optional_object, now_iso
 
 
 def _sha256(path: Path) -> str:
@@ -540,11 +540,8 @@ def verify_cycle(root: Path, cycle_id: str, *, strict: bool = False) -> dict[str
             reasons.append("invalid_latest_pointer")
     if not pointer or pointer.get("cycle_id") != cycle_id:
         attempt_path = root / "state" / "receipts" / "last-attempt.json"
-        try:
-            attempt = json.loads(attempt_path.read_text(encoding="utf-8"))
-        except (OSError, json.JSONDecodeError):
-            attempt = None
-        if isinstance(attempt, dict) and attempt.get("cycle_id") == cycle_id:
+        attempt = read_optional_object(attempt_path, strict_text=True)
+        if attempt is not None and attempt.get("cycle_id") == cycle_id:
             pointer = attempt
     if pointer is None:
         attempt = load_last_attempt(root)

@@ -20,6 +20,8 @@ from pathlib import Path
 from flowmory import dedup, inbox
 from flowmory.runtime_lock import runtime_locked
 
+from flowmory.state_io import read_optional_object
+
 
 @dataclass(frozen=True)
 class ForgetResult:
@@ -232,11 +234,8 @@ def _invalidate_derived_candidates(root: Path, event_id: str) -> tuple[Path, ...
         if not directory.is_dir():
             continue
         for path in directory.glob("*.json"):
-            try:
-                payload = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                continue
-            if not isinstance(payload, dict):
+            payload = read_optional_object(path)
+            if payload is None:
                 continue
             if any(
                 isinstance(payload.get(key), list) and event_id in payload[key]

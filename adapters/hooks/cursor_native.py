@@ -11,7 +11,7 @@ import argparse
 from pathlib import Path
 from typing import Any
 
-from adapters.hooks._common import first_field, root_hint, run_native_payload, structured_handoff
+from adapters.hooks._common import first_field, root_hint, run_native_payload, native_session
 
 ROOT_HINT = root_hint()
 
@@ -33,43 +33,12 @@ def handle_payload(
     normalized_phase = phase.strip().lower().replace("_", "-")
     project_path = _project_path(payload)
     session_id = first_field(payload, "session_id", "conversation_id", "sessionId")
-    if not project_path or not session_id:
-        return {}
-
-    host_proof = {
-        "integration": "cursor-hook",
-        "event": phase,
-        "session_id": session_id,
-    }
-    from flowmory import lifecycle
-
-    if normalized_phase == "session-start":
-        result = lifecycle.start(
-            root,
-            tool="cursor",
-            project_path=project_path,
-            session_id=session_id,
-            source="native-hook",
-            host_proof=host_proof,
-        )
-        if not result.context_markdown:
-            return {}
-        return {"additional_context": result.context_markdown}
-
-    if normalized_phase == "session-end":
-        lifecycle.stop(
-            root,
-            tool="cursor",
-            project_path=project_path,
-            session_id=session_id,
-            task="Cursor agent session ended",
-            handoff_summary=structured_handoff(payload),
-            source="native-hook",
-            host_proof=host_proof,
-        )
-        return {}
-
-    raise ValueError(f"unsupported Cursor hook phase: {phase}")
+    text = native_session(
+        payload, root, "cursor", phase, project_path, session_id,
+        start=normalized_phase == "session-start", end=normalized_phase == "session-end",
+        task="Cursor agent session ended", label="Cursor",
+    )
+    return {"additional_context": text} if text else {}
 
 
 def main() -> int:

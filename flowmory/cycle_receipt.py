@@ -15,11 +15,11 @@ import hashlib
 import os
 import tempfile
 import uuid
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any, Literal
 
-from flowmory.state_io import atomic_write_json
+from flowmory.state_io import read_optional_object, atomic_write_json
 
 
 RECEIPTS_ROOT = Path("state/receipts/cycles")
@@ -77,35 +77,13 @@ class CycleReceiptV2:
     exit_code: int = 0
 
     def to_dict(self) -> dict[str, Any]:
-        return {
-            "schema_version": self.schema_version,
-            "cycle_id": self.cycle_id,
-            "runtime_id": self.runtime_id,
-            "started_at": self.started_at,
-            "finished_at": self.finished_at,
-            "core_status": self.core_status,
-            "overall_status": self.overall_status,
-            "sources": [asdict(s) for s in self.sources],
-            "stages": [asdict(s) for s in self.stages],
-            "quality": self.quality,
-            "analysis": self.analysis,
-            "counts": self.counts,
-            "artifacts": list(self.artifacts),
-            "errors": list(self.errors),
-            "receipt_id": self.receipt_id,
-            "source_revision": self.source_revision,
-            "runtime_manifest_path": self.runtime_manifest_path,
-            "runtime_manifest_sha256": self.runtime_manifest_sha256,
-            "runtime_module_path": self.runtime_module_path,
-            "runtime_sys_path": list(self.runtime_sys_path),
-            "runtime_import_independent": self.runtime_import_independent,
-            "eval_suite_sha256": self.eval_suite_sha256,
-            "context_sha256": self.context_sha256,
-            "health_sha256": self.health_sha256,
-            "health_snapshot_path": self.health_snapshot_path,
-            "evidence_hashes": self.evidence_hashes,
-            "exit_code": self.exit_code,
-        }
+        # Derive the record from the schema, keeping the existing JSON arrays.
+        data = {f.name: getattr(self, f.name) for f in fields(CycleReceiptV2)}
+        for key in ("sources", "stages"):
+            data[key] = [asdict(item) for item in data[key]]
+        for key in ("artifacts", "errors", "runtime_sys_path"):
+            data[key] = list(data[key])
+        return data
 
 
 def _path_for(receipt: CycleReceiptV2) -> Path:
@@ -169,11 +147,8 @@ def load_latest(root: Path) -> dict[str, Any] | None:
     if "path" in payload:
         path = root / payload["path"]
         if path.is_file():
-            try:
-                body = json.loads(path.read_text(encoding="utf-8"))
-            except (OSError, ValueError):
-                body = None
-            if isinstance(body, dict):
+            body = read_optional_object(path)
+            if body is not None:
                 return body
     return payload
 
@@ -184,21 +159,15 @@ def load_last_attempt(root: Path) -> dict[str, Any] | None:
     pointer = root / LAST_ATTEMPT_POINTER
     if not pointer.is_file():
         return None
-    try:
-        payload = json.loads(pointer.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(payload, dict):
+    payload = read_optional_object(pointer)
+    if payload is None:
         return None
     path_value = payload.get("path")
     if not isinstance(path_value, str):
         return payload
     path = root / path_value
-    try:
-        body = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return payload
-    return body if isinstance(body, dict) else payload
+    body = read_optional_object(path)
+    return body if body is not None else payload
 
 
 def _read_legacy_latest(root: Path) -> dict[str, Any] | None:

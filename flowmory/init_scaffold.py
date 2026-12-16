@@ -48,250 +48,144 @@ tool harvest automation workflow | tool-harvest
 """
 
 
-def render_memory_policy_md(today: str) -> str:
+def _wiki_page(today: str, title: str, kind: str, tags: str, body: str, links: tuple[str, ...]) -> str:
+    related = "\n".join(f"- [[{link}]]" for link in links)
     return f"""---
-title: Memory Policy
-type: concept
-tags: [concept, memory, policy]
+title: {title}
+type: {kind}
+tags: [{kind}, {tags}]
 sources: []
 updated: {today}
 ---
 
-# Memory Policy
+# {title}
 
-The global layer holds durable working style, communication preferences, and cross-project rules.
+{body}
+
+## See Also
+
+{related}
+"""
+
+
+def render_memory_policy_md(today: str) -> str:
+    return _wiki_page(
+        today, "Memory Policy", "concept", "memory, policy",
+        """The global layer holds durable working style, communication preferences, and cross-project rules.
 
 ## Key Points
 
 - Keep project-specific analysis out of the global layer.
 - Promote only stable, reusable patterns.
-- Treat the wiki as the source of truth for long-lived memory.
-
-## See Also
-
-- [[workflow-policy]]
-- [[architecture-policy]]
-- [[what-survives-promotion]]
-"""
+- Treat the wiki as the source of truth for long-lived memory.""",
+        ('workflow-policy', 'architecture-policy', 'what-survives-promotion'),
+    )
 
 
 def render_workflow_policy_md(today: str) -> str:
-    return f"""---
-title: Workflow Policy
-type: concept
-tags: [concept, workflow, epev]
-sources: []
-updated: {today}
----
-
-# Workflow Policy
-
-The default workflow is explore, plan, execute, verify.
+    return _wiki_page(
+        today, "Workflow Policy", "concept", "workflow, epev",
+        """The default workflow is explore, plan, execute, verify.
 
 ## Key Points
 
 - Do not write first when the task still needs clarification.
 - Make review and verification explicit steps.
-- Keep high-impact changes small and test after each edit.
-
-## See Also
-
-- [[memory-policy]]
-- [[architecture-policy]]
-- [[tooling-policy]]
-"""
+- Keep high-impact changes small and test after each edit.""",
+        ('memory-policy', 'architecture-policy', 'tooling-policy'),
+    )
 
 
 def render_architecture_policy_md(today: str) -> str:
-    return f"""---
-title: Architecture Policy
-type: concept
-tags: [concept, architecture, hub]
-sources: []
-updated: {today}
----
-
-# Architecture Policy
-
-The wiki is the shared knowledge body; tools are readers and writers, not the final memory store.
+    return _wiki_page(
+        today, "Architecture Policy", "concept", "architecture, hub",
+        """The wiki is the shared knowledge body; tools are readers and writers, not the final memory store.
 
 ## Key Points
 
 - Use the wiki as the durable coordination layer.
 - Keep raw inputs separate from curated pages.
-- Prefer links and snapshots over implicit state.
-
-## See Also
-
-- [[project-memory]]
-- [[claude-code]]
-- [[obsidian]]
-"""
+- Prefer links and snapshots over implicit state.""",
+        ('project-memory', 'claude-code', 'obsidian'),
+    )
 
 
 def render_tooling_policy_md(today: str) -> str:
-    return f"""---
-title: Tooling Policy
-type: concept
-tags: [concept, tooling, claude-code, cursor, vscode, opencode]
-sources: []
-updated: {today}
----
-
-# Tooling Policy
-
-Claude Code, Codex, VSCode, Trae, Cursor, and OpenCode are execution surfaces that read the same wiki rules.
+    return _wiki_page(
+        today, "Tooling Policy", "concept", "tooling, claude-code, cursor, vscode, opencode",
+        """Claude Code, Codex, VSCode, Trae, Cursor, and OpenCode are execution surfaces that read the same wiki rules.
 
 ## Key Points
 
 - Keep the rules centralized.
 - Let tools read the same source of truth.
-- Reuse the same memory shape across tools.
-
-## See Also
-
-- [[architecture-policy]]
-- [[memory-policy]]
-- [[claude-code]]
-"""
+- Reuse the same memory shape across tools.""",
+        ('architecture-policy', 'memory-policy', 'claude-code'),
+    )
 
 
 def render_project_memory_md(today: str) -> str:
-    return f"""---
-title: Project Memory
-type: entity
-tags: [entity, memory, project]
-sources: []
-updated: {today}
----
-
-# Project Memory
-
-Project memory is the local place for bugs, implementation notes, and project-specific judgment.
+    return _wiki_page(
+        today, "Project Memory", "entity", "memory, project",
+        """Project memory is the local place for bugs, implementation notes, and project-specific judgment.
 
 ## Key Points
 
 - Keep project facts local.
 - Promote only durable working rules.
-- Do not let project noise overwrite the global layer.
-
-## See Also
-
-- [[memory-policy]]
-- [[architecture-policy]]
-"""
+- Do not let project noise overwrite the global layer.""",
+        ('memory-policy', 'architecture-policy'),
+    )
 
 
 def render_legacy_source_vault_md(today: str) -> str:
-    return f"""---
-title: Legacy Source Vault
-type: entity
-tags: [entity, legacy, source, vault]
-sources: []
-updated: {today}
----
-
-# Legacy Source Vault
-
-This node represents older source material that has been migrated into the wiki.
+    return _wiki_page(
+        today, "Legacy Source Vault", "entity", "legacy, source, vault",
+        """This node represents older source material that has been migrated into the wiki.
 
 ## Key Points
 
 - Historical material remains readable.
 - Current rules live in flowmory.
-- The vault is a source, not the active memory center.
-
-## See Also
-
-- [[memory-policy]]
-- [[project-memory]]
-- [[obsidian]]
-"""
+- The vault is a source, not the active memory center.""",
+        ('memory-policy', 'project-memory', 'obsidian'),
+    )
 
 
 def render_obsidian_md(today: str) -> str:
-    return f"""---
-title: Obsidian
-type: entity
-tags: [entity, vault, notes]
-sources: []
-updated: {today}
----
-
-# Obsidian
-
-Obsidian is the historical note surface, now treated as a legacy source vault in this setup.
-
-## See Also
-
-- [[legacy-source-vault]]
-- [[project-memory]]
-"""
+    return _wiki_page(
+        today, "Obsidian", "entity", "vault, notes",
+        "Obsidian is the historical note surface, now treated as a legacy source vault in this setup.",
+        ('legacy-source-vault', 'project-memory'),
+    )
 
 
 def render_claude_code_md(today: str) -> str:
-    return f"""---
-title: Claude Code
-type: entity
-tags: [entity, tool, claude-code, cli]
-sources: []
-updated: {today}
----
-
-# Claude Code
-
-Claude Code is one of the tool surfaces that reads the shared wiki rules and memory.
-
-## See Also
-
-- [[tooling-policy]]
-- [[memory-governance]]
-"""
+    return _wiki_page(
+        today, "Claude Code", "entity", "tool, claude-code, cli",
+        "Claude Code is one of the tool surfaces that reads the shared wiki rules and memory.",
+        ('tooling-policy', 'memory-governance'),
+    )
 
 
 def render_tool_harvest_md(today: str) -> str:
-    return f"""---
-title: Tool Harvest
-type: entity
-tags: [entity, harvest, automation]
-sources: []
-updated: {today}
----
-
-# Tool Harvest
-
-Canonical hub for recurring tool-memory harvest snapshots.
+    return _wiki_page(
+        today, "Tool Harvest", "entity", "harvest, automation",
+        """Canonical hub for recurring tool-memory harvest snapshots.
 
 ## Notes
 
-- Use this as the stable wikilink target for `[[tool-harvest]]`.
-
-## See Also
-
-- [[memory-governance]]
-- [[overview]]
-"""
+- Use this as the stable wikilink target for `[[tool-harvest]]`.""",
+        ('memory-governance', 'overview'),
+    )
 
 
 def render_promotion_insight_md(today: str) -> str:
-    return f"""---
-title: What Survives Promotion
-type: insight
-tags: [insight, promotion, memory]
-sources: []
-updated: {today}
----
-
-# What Survives Promotion
-
-Only stable working style, communication preferences, and AI rules should move into the global layer.
-
-## See Also
-
-- [[memory-policy]]
-- [[project-memory]]
-- [[obsidian]]
-"""
+    return _wiki_page(
+        today, "What Survives Promotion", "insight", "promotion, memory",
+        "Only stable working style, communication preferences, and AI rules should move into the global layer.",
+        ('memory-policy', 'project-memory', 'obsidian'),
+    )
 
 
 def init_wiki_tree(

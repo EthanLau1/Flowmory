@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import time
 import uuid
 from dataclasses import asdict, dataclass
@@ -10,7 +9,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
-from flowmory.state_io import now_iso as _now
+from flowmory.state_io import atomic_write_json, read_optional_object, now_iso as _now
 
 
 @dataclass(frozen=True)
@@ -43,9 +42,7 @@ def receipt_path(root: Path, kind: str = "full") -> Path:
 
 def write_receipt(root: Path, receipt: CycleReceipt) -> Path:
     target = receipt_path(root, receipt.kind)
-    temporary = target.with_suffix(".tmp")
-    temporary.write_text(json.dumps(asdict(receipt), ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
-    temporary.replace(target)
+    atomic_write_json(target, asdict(receipt))
     return target
 
 
@@ -53,11 +50,7 @@ def read_receipt(root: Path, kind: str = "full") -> dict[str, Any] | None:
     path = receipt_path(root, kind)
     if not path.is_file():
         return None
-    try:
-        value = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return None
-    return value if isinstance(value, dict) else None
+    return read_optional_object(path, strict_text=True)
 
 
 def begin(kind: str, reason: str) -> CycleReceipt:

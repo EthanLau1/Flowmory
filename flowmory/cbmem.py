@@ -20,6 +20,22 @@ from typing import Any
 _DEFAULT_BINARIES = ("codebase-memory-mcp", "cbmem", "codebase-memory")
 
 
+def source_config(root: Path) -> dict:
+    from flowmory.state_io import read_optional_object
+
+    path = root / "flowmory-sources.json"
+    payload = read_optional_object(path, strict_text=True) if path.is_file() else None
+    config = (payload or {}).get("cbmem")
+    return config if isinstance(config, dict) else {}
+
+
+def configured_projects(config: dict) -> list[str]:
+    projects = config.get("projects")
+    if not isinstance(projects, list):
+        return []
+    return [p for p in projects if isinstance(p, str) and p.strip()]
+
+
 @dataclass(frozen=True)
 class CbmemResult:
     """Result of a ``codebase-memory-mcp cli <tool>`` invocation."""
@@ -284,11 +300,13 @@ def is_indexed(project_dir: Path) -> bool:
 # --- Pretty printers used by the CLI layer -----------------------------------
 
 
+def _failure(command: str, result: CbmemResult) -> str:
+    return f"[cbmem {command}] FAIL (exit {result.returncode})\n{result.stderr.strip()}"
+
+
 def render_doctor_report(result: CbmemResult) -> str:
     if not result.ok:
-        return (
-            f"[cbmem doctor] FAIL (exit {result.returncode})\n{result.stderr.strip()}"
-        )
+        return _failure("doctor", result)
     return f"[cbmem doctor] OK\n{result.stdout.strip() or 'binary responded'}"
 
 
@@ -321,10 +339,7 @@ def render_search_report(query: str, result: CbmemResult) -> str:
 
 def render_architecture_report(result: CbmemResult) -> str:
     if not result.ok:
-        return (
-            f"[cbmem architecture] FAIL (exit {result.returncode})\n"
-            f"{result.stderr.strip()}"
-        )
+        return _failure("architecture", result)
     return result.stdout.rstrip()[:2000] or "(no output)"
 
 
@@ -339,28 +354,19 @@ def render_trace_report(symbol: str, result: CbmemResult) -> str:
 
 def render_changes_report(result: CbmemResult) -> str:
     if not result.ok:
-        return (
-            f"[cbmem detect-changes] FAIL (exit {result.returncode})\n"
-            f"{result.stderr.strip()}"
-        )
+        return _failure("detect-changes", result)
     return result.stdout.rstrip() or "(no changes detected)"
 
 
 def render_dead_code_report(result: CbmemResult) -> str:
     if not result.ok:
-        return (
-            f"[cbmem dead-code] FAIL (exit {result.returncode})\n"
-            f"{result.stderr.strip()}"
-        )
+        return _failure("dead-code", result)
     return result.stdout.rstrip() or "(no dead code found)"
 
 
 def render_query_report(result: CbmemResult) -> str:
     if not result.ok:
-        return (
-            f"[cbmem query] FAIL (exit {result.returncode})\n"
-            f"{result.stderr.strip()}"
-        )
+        return _failure("query", result)
     out = result.stdout.rstrip()
     if not out:
         return "(empty result set)"

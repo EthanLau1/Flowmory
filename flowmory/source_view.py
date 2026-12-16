@@ -10,7 +10,7 @@ from http import HTTPStatus
 from pathlib import Path
 
 from flowmory import backup
-from flowmory.gateway import ApiError
+from flowmory.api_error import ApiError
 from flowmory.memory_federation import load_published_memory
 from flowmory.privacy import redact_text, redact_value
 from flowmory.runtime_lock import runtime_read_locked

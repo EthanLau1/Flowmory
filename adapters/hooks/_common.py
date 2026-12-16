@@ -407,6 +407,33 @@ def seen_session_events(root: Path, tool: str):
     path.write_text(json.dumps(sorted(seen)), encoding="utf-8")
 
 
+def observe_once(seen: set[str], key: str, report: Callable, root: Path, tool: str,
+                 workspace: str, session_id: str, **details: Any) -> None:
+    """A failed observation must remain eligible for the next watcher pass."""
+    if key not in seen:
+        report(root, tool=tool, project_path=workspace, session_id=session_id,
+               source="watcher-observed", **details)
+        seen.add(key)
+
+
+def native_session(payload: dict, root: Path, tool: str, phase: str, workspace: str | None,
+                   session_id: str | None, *, start: bool, end: bool, task: str, label: str) -> str:
+    if not workspace or not session_id:
+        return ""
+    from flowmory import lifecycle
+
+    proof = {"integration": f"{tool}-hook", "event": phase, "session_id": session_id}
+    if start:
+        result = lifecycle.start(root, tool=tool, project_path=workspace, session_id=session_id,
+                                 source="native-hook", host_proof=proof)
+        return result.context_markdown or ""
+    if end:
+        lifecycle.stop(root, tool=tool, project_path=workspace, session_id=session_id, task=task,
+                       handoff_summary=structured_handoff(payload), source="native-hook", host_proof=proof)
+        return ""
+    raise ValueError(f"unsupported {label} hook phase: {phase}")
+
+
 def load_session_json(path: Path) -> object:
     try:
         return json.loads(path.read_text(encoding="utf-8", errors="replace"))

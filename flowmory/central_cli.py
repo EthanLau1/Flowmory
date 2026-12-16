@@ -11,9 +11,36 @@ from typing import Optional
 
 import typer
 
+from flowmory.state_io import now_iso
+
 
 def wiki_arg(help_text: str = "Wiki root."):
     return typer.Argument(Path("."), help=help_text, exists=False)
+
+
+def usage_error(message: str, *, color: str = typer.colors.RED) -> typer.Exit:
+    typer.secho(message, err=True, fg=color)
+    return typer.Exit(2)
+
+
+def wiki_option():
+    return typer.Option(Path("."), "--root", help="Wiki root.")
+
+
+def json_option():
+    return typer.Option(False, "--json", help="Emit JSON only.")
+
+
+def discovery_home():
+    return typer.Option(None, "--home", help="Override the tool discovery home.")
+
+
+def _project_id_option():
+    return typer.Option(..., "--project-id", "-p")
+
+
+def _handoff_id_option():
+    return typer.Option(..., "--handoff-id")
 
 
 def echo_json(value: object) -> None:
@@ -49,34 +76,25 @@ hub_app.add_typer(federation_app, name="federation")
 
 @tools_app.command("list")
 def tools_list_cmd(
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
-    home: Path | None = typer.Option(None, "--home", help="Override the tool discovery home."),
-    json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
+    root: Path = wiki_option(),
+    home: Path | None = discovery_home(),
+    json_output: bool = json_option(),
 ) -> None:
-    from flowmory import hub_service
-
-    rows = hub_service.list_tools(root.resolve(), home=home.resolve() if home else None)
-    if json_output:
-        echo_json(rows)
-        return
-    for row in rows:
-        collectors = ", ".join(row["collector_modules"]) or "hook/lifecycle"
-        host_status = str((row.get("host_probe") or {}).get("status") or "unknown")
-        typer.echo(
-            f"- {row['tool_id']}: {row['coverage_status']} "
-            f"host={host_status}; {row['status_reason']} "
-            f"[{collectors} ({row['capture_mode']})]"
-        )
+    _show_tools(root, home, json_output, probe=False)
 
 
 @tools_app.command("probe")
 def tools_probe_cmd(
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
-    home: Path | None = typer.Option(None, "--home", help="Override the tool discovery home."),
-    json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
+    root: Path = wiki_option(),
+    home: Path | None = discovery_home(),
+    json_output: bool = json_option(),
 ) -> None:
     """Probe discovery and collector availability without claiming proof."""
 
+    _show_tools(root, home, json_output, probe=True)
+
+
+def _show_tools(root: Path, home: Path | None, json_output: bool, *, probe: bool) -> None:
     from flowmory import hub_service
 
     rows = hub_service.list_tools(root.resolve(), home=home.resolve() if home else None)
@@ -84,6 +102,15 @@ def tools_probe_cmd(
         echo_json(rows)
         return
     for row in rows:
+        host_status = str((row.get("host_probe") or {}).get("status") or "unknown")
+        if not probe:
+            collectors = ", ".join(row["collector_modules"]) or "hook/lifecycle"
+            typer.echo(
+                f"- {row['tool_id']}: {row['coverage_status']} "
+                f"host={host_status}; {row['status_reason']} "
+                f"[{collectors} ({row['capture_mode']})]"
+            )
+            continue
         discovered = "discovered" if row["discovered"] else "not-discovered"
         importable = (
             "collector-ready"
@@ -92,7 +119,6 @@ def tools_probe_cmd(
             if row["collector_status"] == "missing"
             else row["capture_mode"]
         )
-        host_status = str((row.get("host_probe") or {}).get("status") or "unknown")
         typer.echo(
             f"- {row['tool_id']}: {discovered}, {importable}, "
             f"host={host_status}, coverage={row['coverage_status']}; "
@@ -102,10 +128,10 @@ def tools_probe_cmd(
 
 @hub_app.command("coverage")
 def coverage_cmd(
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
+    root: Path = wiki_option(),
     tool: str | None = typer.Option(None, "--tool"),
     project_id: str | None = typer.Option(None, "--project-id"),
-    json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
+    json_output: bool = json_option(),
 ) -> None:
     from flowmory import hub_service
 
@@ -120,8 +146,8 @@ def coverage_cmd(
 
 @behavior_app.command("show")
 def behavior_show_cmd(
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
-    json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
+    root: Path = wiki_option(),
+    json_output: bool = json_option(),
 ) -> None:
     from flowmory import hub_service
 
@@ -131,7 +157,7 @@ def behavior_show_cmd(
 
 @behavior_app.command("verify")
 def behavior_verify_cmd(
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
+    root: Path = wiki_option(),
     expected_sha256: str | None = typer.Option(None, "--sha256"),
 ) -> None:
     from flowmory import hub_service
@@ -164,7 +190,7 @@ behavior_sync_cmd = behavior_snapshot_cmd
 
 @hub_app.command("analyze")
 def analyze_pending_cmd(
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
+    root: Path = wiki_option(),
     pending: bool = typer.Option(False, "--pending", help="Process pending candidates."),
 ) -> None:
     from flowmory import hub_service
@@ -179,7 +205,7 @@ def analyze_pending_cmd(
 def review_analysis_cmd(
     candidate_id: str = typer.Argument(..., help="Analysis candidate id."),
     decision: str = typer.Option(..., "--decision", help="accept | reject | promote"),
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
+    root: Path = wiki_option(),
 ) -> None:
     """Review one validated compiler result without auto-promoting it."""
 
@@ -190,14 +216,13 @@ def review_analysis_cmd(
             root.resolve(), candidate_id, decision=decision
         )
     except (FileNotFoundError, ValueError) as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(2) from exc
+        raise usage_error(str(exc)) from exc
     echo_json(payload)
 
 
 @federation_app.command("compile")
 def federation_compile_cmd(
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
+    root: Path = wiki_option(),
 ) -> None:
     """Compile current Codex/OpenCode native memory into one release."""
 
@@ -209,7 +234,7 @@ def federation_compile_cmd(
 @federation_app.command("restore")
 def federation_restore_cmd(
     release_id: str = typer.Argument(..., help="Previously generated release id."),
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
+    root: Path = wiki_option(),
 ) -> None:
     """Restore a previous unified-memory release."""
 
@@ -221,7 +246,7 @@ def federation_restore_cmd(
 @hub_app.command("promote-analysis")
 def promote_analysis_cmd(
     candidate_id: str = typer.Argument(..., help="Accepted analysis candidate id."),
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
+    root: Path = wiki_option(),
 ) -> None:
     """Explicitly promote one accepted candidate through stable evidence gates."""
 
@@ -230,15 +255,14 @@ def promote_analysis_cmd(
     try:
         payload = hub_service.promote_analysis(root.resolve(), candidate_id)
     except (FileNotFoundError, ValueError) as exc:
-        typer.secho(str(exc), err=True, fg=typer.colors.RED)
-        raise typer.Exit(2) from exc
+        raise usage_error(str(exc)) from exc
     echo_json(payload)
 
 
 @hub_app.command("verify-cycle")
 def verify_cycle_cmd(
     cycle_id: str = typer.Argument("", help="Cycle id, or a data root to verify its latest receipt."),
-    root: Path = typer.Option(Path("."), "--root", help="Wiki root."),
+    root: Path = wiki_option(),
     strict: bool = typer.Option(False, "--strict"),
 ) -> None:
     from flowmory import hub_service
@@ -251,8 +275,7 @@ def verify_cycle_cmd(
         latest = load_latest(effective_root) or load_last_attempt(effective_root) or {}
         cycle_id = str(latest.get("cycle_id") or latest.get("receipt_id") or "")
     if not cycle_id:
-        typer.secho("No cycle id or latest receipt found.", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2)
+        raise usage_error('No cycle id or latest receipt found.')
     payload = hub_service.verify_cycle(effective_root, cycle_id, strict=strict)
     echo_json(payload)
     if not payload["valid"]:
@@ -261,7 +284,7 @@ def verify_cycle_cmd(
 
 @handoff_app.command("create")
 def handoff_create_nested_cmd(
-    project_id: str = typer.Option(..., "--project-id", "-p"),
+    project_id: str = _project_id_option(),
     task_id: str = typer.Option(..., "--task-id", "-t"),
     objective: str = typer.Option("", "--objective", "-o"),
     current_state: str = typer.Option("", "--current-state", "-s"),
@@ -275,7 +298,7 @@ def handoff_create_nested_cmd(
 
 @handoff_app.command("current")
 def handoff_current_nested_cmd(
-    project_id: str = typer.Option(..., "--project-id", "-p"),
+    project_id: str = _project_id_option(),
     root: Path = typer.Option(Path("."), "--root"),
 ) -> None:
     handoff_current_cmd(project_id, root)
@@ -283,7 +306,7 @@ def handoff_current_nested_cmd(
 
 @handoff_app.command("ack")
 def handoff_ack_nested_cmd(
-    handoff_id: str = typer.Option(..., "--handoff-id"),
+    handoff_id: str = _handoff_id_option(),
     target_tool: str = typer.Option(..., "--target-tool"),
     root: Path = typer.Option(Path("."), "--root"),
 ) -> None:
@@ -292,7 +315,7 @@ def handoff_ack_nested_cmd(
 
 @handoff_app.command("close")
 def handoff_close_nested_cmd(
-    handoff_id: str = typer.Option(..., "--handoff-id"),
+    handoff_id: str = _handoff_id_option(),
     root: Path = typer.Option(Path("."), "--root"),
 ) -> None:
     handoff_close_cmd(handoff_id, root)
@@ -323,15 +346,9 @@ def record_cmd(
     importance: str = typer.Option(
         "project", "--importance", help="scratch | project | cross_project | global"
     ),
-    decision: list[str] = typer.Option(
-        None, "--decision", help="Repeatable decision entry."
-    ),
-    change: list[str] = typer.Option(
-        None, "--change", help="Repeatable change entry."
-    ),
-    verification: list[str] = typer.Option(
-        None, "--verification", help="Repeatable verification entry."
-    ),
+    decision: list[str] = typer.Option(None, '--decision', help='Repeatable decision entry.'),
+    change: list[str] = typer.Option(None, '--change', help='Repeatable change entry.'),
+    verification: list[str] = typer.Option(None, '--verification', help='Repeatable verification entry.'),
     tag: list[str] = typer.Option(None, "--tag", help="Repeatable tag."),
     session_id: str | None = typer.Option(None, "--session-id", help="Session id."),
     confidence: float | None = typer.Option(None, "--confidence", help="Confidence 0..1"),
@@ -343,65 +360,32 @@ def record_cmd(
 
     root = root.resolve()
 
-    # Branch 1: explicit JSON payload positional argument wins.
-    if payload is not None:
-        try:
-            parsed = json.loads(payload)
-        except json.JSONDecodeError as exc:
-            typer.secho(f"invalid JSON: {exc}", err=True, fg=typer.colors.RED)
-            raise typer.Exit(2)
-    # Branch 2: caller provided CLI flags directly (--tool, --project,
-    # or --task). Build from those options without touching stdin.
-    elif tool or project_path or task:
-        parsed = {}
-    # Branch 3: try stdin only when the caller actually piped JSON in.
-    elif not sys.stdin.isatty():
-        raw_stdin = _read_stdin()
-        if raw_stdin.strip():
-            try:
-                parsed = json.loads(raw_stdin)
-            except json.JSONDecodeError as exc:
-                typer.secho(
-                    f"invalid JSON from stdin: {exc}",
-                    err=True,
-                    fg=typer.colors.RED,
-                )
-                raise typer.Exit(2)
-        else:
-            typer.secho(
-                "empty stdin; nothing recorded (pass --tool/--project or pipe JSON)",
-                err=True,
-                fg=typer.colors.YELLOW,
-            )
-            raise typer.Exit(2)
-    # Branch 4: tty + no payload + no --tool/--project → user has to choose.
-    else:
-        typer.secho(
-            "either --tool + --project, or a JSON payload/stdin is required",
-            err=True,
-            fg=typer.colors.RED,
-        )
-        raise typer.Exit(2)
+    # Explicit JSON wins. Direct flags must never block on stdin.
+    source = ""
+    if payload is None and not (tool or project_path or task):
+        if sys.stdin.isatty():
+            raise usage_error("either --tool + --project, or a JSON payload/stdin is required")
+        payload = _read_stdin()
+        source = " from stdin"
+        if not payload.strip():
+            raise usage_error("empty stdin; nothing recorded (pass --tool/--project or pipe JSON)",
+                              color=typer.colors.YELLOW)
 
+    try:
+        parsed = json.loads(payload) if payload is not None else {}
+    except json.JSONDecodeError as exc:
+        raise usage_error(f"invalid JSON{source}: {exc}")
     if not isinstance(parsed, dict):
         parsed = {}
 
-    if tool:
-        parsed["tool"] = tool
-    if project_path:
-        parsed["project_path"] = project_path
-    if project_id_value:
-        parsed["project_id"] = project_id_value
-    if task:
-        parsed["task"] = task
-    if decision:
-        parsed.setdefault("decisions", []).extend(decision)
-    if change:
-        parsed.setdefault("changes", []).extend(change)
-    if verification:
-        parsed.setdefault("verification", []).extend(verification)
-    if tag:
-        parsed.setdefault("tags", []).extend(tag)
+    for key, value in (("tool", tool), ("project_path", project_path),
+                       ("project_id", project_id_value), ("task", task)):
+        if value:
+            parsed[key] = value
+    for key, items in (("decisions", decision), ("changes", change),
+                       ("verification", verification), ("tags", tag)):
+        if items:
+            parsed.setdefault(key, []).extend(items)
     if session_id:
         parsed["session_id"] = session_id
     if confidence is not None:
@@ -411,11 +395,7 @@ def record_cmd(
     parsed.setdefault("importance", importance)
     parsed.setdefault("privacy", "sanitized")
     parsed.setdefault("event_id", str(uuid.uuid4()))
-    parsed.setdefault(
-        "timestamp",
-        __import__("datetime").datetime.now(tz=__import__("datetime").timezone.utc).astimezone().isoformat(timespec="seconds"),
-    )
-
+    parsed.setdefault("timestamp", now_iso())
     parsed.setdefault("tool", "shell")
     if not parsed.get("project_path"):
         parsed["project_path"] = os.getcwd()
@@ -423,8 +403,7 @@ def record_cmd(
     try:
         result = hub_service.record_event(root, parsed, receipt_source="cli-record")
     except ValueError as exc:
-        typer.secho(f"invalid event: {exc}", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2) from exc
+        raise usage_error(f'invalid event: {exc}') from exc
     typer.secho(f"recorded -> {result['path']}", fg=typer.colors.GREEN)
     for warning in result.get("warnings", []):
         typer.secho(warning, err=True, fg=typer.colors.YELLOW)
@@ -486,8 +465,7 @@ def context_cmd(
     from flowmory import hub_service
 
     if format not in {"markdown", "json"}:
-        typer.secho("--format must be markdown or json", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2)
+        raise usage_error('--format must be markdown or json')
     report, _receipt = hub_service.context_for_tool(
         root.resolve(), tool=tool, project_path=project, limit=limit,
         layer=layer, question=question, token_budget=token_budget,
@@ -497,8 +475,7 @@ def context_cmd(
     else:
         typer.echo(report.markdown)
     if report.data['delivery']['status'] == 'blocked':
-        typer.secho(report.data['delivery']['reason'], err=True, fg=typer.colors.RED)
-        raise typer.Exit(2)
+        raise usage_error(report.data['delivery']['reason'])
 
 
 def _parse_handoff(raw: str | None) -> dict[str, object] | None:
@@ -507,11 +484,9 @@ def _parse_handoff(raw: str | None) -> dict[str, object] | None:
     try:
         payload = json.loads(raw)
     except json.JSONDecodeError as exc:
-        typer.secho(f"--handoff-json must be valid JSON: {exc}", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2) from exc
+        raise usage_error(f'--handoff-json must be valid JSON: {exc}') from exc
     if not isinstance(payload, dict):
-        typer.secho("--handoff-json must be a JSON object", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2)
+        raise usage_error('--handoff-json must be a JSON object')
     return payload
 
 
@@ -541,8 +516,7 @@ def lifecycle_cmd(
     from flowmory.capability_proof import PROOF_RECEIPT_SOURCES
 
     if phase not in {"start", "stop"}:
-        typer.secho("phase must be start or stop", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2)
+        raise usage_error('phase must be start or stop')
     if source in PROOF_RECEIPT_SOURCES:
         typer.secho(
             "proof sources require a verified host integration; use `flowmory hub bridge` "
@@ -600,12 +574,10 @@ def bridge_cmd(
     raw = request
     if raw is None:
         if sys.stdin.isatty():
-            typer.secho("bridge request is required", err=True, fg=typer.colors.RED)
-            raise typer.Exit(2)
+            raise usage_error('bridge request is required')
         raw = sys.stdin.read()
     if output not in {"json", "markdown"}:
-        typer.secho("--output must be json or markdown", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2)
+        raise usage_error('--output must be json or markdown')
     try:
         parsed = json.loads(raw)
         result = session_bridge.dispatch(
@@ -614,16 +586,10 @@ def bridge_cmd(
             trusted_host=os.environ.get("FLOWMORY_HOST_BRIDGE") == "1",
         )
     except (json.JSONDecodeError, TypeError, ValueError) as exc:
-        typer.secho(f"invalid bridge request: {exc}", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2) from exc
+        raise usage_error(f'invalid bridge request: {exc}') from exc
     if output == "markdown":
         if result["phase"] not in {"context", "start"}:
-            typer.secho(
-                "--output markdown is only valid for context or start",
-                err=True,
-                fg=typer.colors.RED,
-            )
-            raise typer.Exit(2)
+            raise usage_error('--output markdown is only valid for context or start')
         typer.echo(result.get("context_markdown", ""))
         if result.get('status') == 'blocked':
             typer.secho('STOP: important rules could not be delivered. Check rule sources and the context token budget.', err=True)
@@ -691,8 +657,7 @@ def bridge_stop_cmd(
     try:
         result = session_bridge.dispatch(root.resolve(), request)
     except (TypeError, ValueError) as exc:
-        typer.secho(f"invalid bridge stop request: {exc}", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2) from exc
+        raise usage_error(f'invalid bridge stop request: {exc}') from exc
     echo_json(result)
 
 
@@ -711,12 +676,7 @@ def bridge_contract_cmd(
     from flowmory import session_bridge
 
     if not simulate:
-        typer.secho(
-            "refusing live bridge-contract run; pass --simulate with a temporary root",
-            err=True,
-            fg=typer.colors.RED,
-        )
-        raise typer.Exit(2)
+        raise usage_error('refusing live bridge-contract run; pass --simulate with a temporary root')
     result = session_bridge.simulate_registry_contract(root.resolve(), project.resolve())
     echo_json(result)
     if not result["all_contracts_pass"]:
@@ -740,16 +700,9 @@ def promote_cmd(
 
     root = root.resolve()
     if auto:
-        typer.secho(
-            "legacy --auto is disabled; use hub review-analysis and "
-            "hub promote-analysis",
-            err=True,
-            fg=typer.colors.RED,
-        )
-        raise typer.Exit(2)
+        raise usage_error('legacy --auto is disabled; use hub review-analysis and hub promote-analysis')
     if not scan and not auto:
-        typer.secho("pass --scan and/or --auto", err=True, fg=typer.colors.YELLOW)
-        raise typer.Exit(2)
+        raise usage_error('pass --scan and/or --auto', color=typer.colors.YELLOW)
     events = flowmory_insights.load_processed_events(root)
     candidates = flowmory_insights.collect_candidates(events)
     if not candidates:
@@ -791,7 +744,7 @@ def insights_cmd(
 @hub_app.command("health")
 def health_cmd(
     root: Path = wiki_arg(),
-    json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
+    json_output: bool = json_option(),
     strict: bool = typer.Option(True, "--strict/--no-strict", help="Require a fresh successful full cycle."),
 ) -> None:
     """Health snapshot: infrastructure, data flow, quality."""
@@ -814,7 +767,7 @@ def closure_cmd(
     root: Path = wiki_arg(),
     source_root: Path | None = typer.Option(None, "--source-root", help="Source package root."),
     runtime_root: Path | None = typer.Option(None, "--runtime-root", help="Runtime package root."),
-    json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
+    json_output: bool = json_option(),
 ) -> None:
     """Check whether the latest loop has enough evidence to close."""
 
@@ -850,7 +803,7 @@ def closure_cmd(
 @hub_app.command("capabilities")
 def capabilities_cmd(
     root: Path = wiki_arg(),
-    json_output: bool = typer.Option(False, "--json", help="Emit JSON only."),
+    json_output: bool = json_option(),
 ) -> None:
     """Probe installed adapters and verified tool read/write receipts."""
 
@@ -893,13 +846,7 @@ def receipt_cmd(
     from flowmory.capability_proof import PROOF_RECEIPT_SOURCES
 
     if source in PROOF_RECEIPT_SOURCES:
-        typer.secho(
-            "refusing direct proof receipt: use the real host bridge with host_proof; "
-            "CLI receipt is observation-only",
-            err=True,
-            fg=typer.colors.RED,
-        )
-        raise typer.Exit(2)
+        raise usage_error('refusing direct proof receipt: use the real host bridge with host_proof; CLI receipt is observation-only')
 
     result = flowmory_capabilities.record(
         root.resolve(),
@@ -948,51 +895,12 @@ def recall_cmd(
     from flowmory.recall import render_recall_packet
 
     if format not in {"json", "markdown"}:
-        typer.secho("--format must be json or markdown", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2)
+        raise usage_error('--format must be json or markdown')
     result = flowmory_memory_api.recall(
         root.resolve(), question, project_path=project, limit=limit, mode=mode
     )
     if format == "markdown":
-        packet = result["packet"]
-        from flowmory.recall import RecallPacket, RecallPlan
-        from flowmory.evidence import EvidenceItem
-
-        plan_data = packet["plan"]
-        plan = RecallPlan(
-            dimensions=tuple(plan_data["dimensions"]),
-            checks=tuple(plan_data["checks"]),
-            time_window=tuple(plan_data["time_window"]) if plan_data.get("time_window") else None,
-            now=plan_data.get("now", ""),
-        )
-        evidence = tuple(
-            EvidenceItem(
-                **{
-                    **item,
-                    "source_event_ids": tuple(item.get("source_event_ids", [])),
-                    "source_paths": tuple(item.get("source_paths", [])),
-                    "verification": tuple(item.get("verification", [])),
-                    "retrieval_reasons": tuple(item.get("retrieval_reasons", [])),
-                }
-            )
-            for item in packet["evidence"]
-        )
-        packet_obj = RecallPacket(
-            question=packet["question"],
-            project_id=packet.get("project_id"),
-            project_path=packet.get("project_path"),
-            scope=packet["scope"],
-            plan=plan,
-            summary=packet["summary"],
-            evidence=evidence,
-            conflicts=(),
-            missing=tuple(packet.get("missing", [])),
-            coverage=packet["coverage"],
-            warnings=tuple(packet.get("warnings", [])),
-            trace_id=packet["trace_id"],
-            token_estimate=packet["token_estimate"],
-        )
-        typer.echo(render_recall_packet(packet_obj).rstrip())
+        typer.echo(render_recall_packet(result["packet"]).rstrip())
         return
     echo_json(result)
 
@@ -1108,8 +1016,7 @@ def migrate_data_owner_cmd(
             home=home.expanduser().resolve() if home else None,
         )
     except (flowmory_migration.MigrationApprovalError, OSError, RuntimeError) as exc:
-        typer.secho(f"migration refused: {exc}", err=True, fg=typer.colors.RED)
-        raise typer.Exit(2) from exc
+        raise usage_error(f'migration refused: {exc}') from exc
     if json_output:
         echo_json(report)
     else:
@@ -1123,12 +1030,8 @@ def migrate_data_owner_cmd(
 def install_shell_hook_cmd(
     ctx: typer.Context,
     root: Path = wiki_arg(),
-    rc: Path | None = typer.Option(
-        None, "--rc", help="Override rcfile path (default: ~/.zshrc)."
-    ),
-    dry_run: bool = typer.Option(
-        False, "--dry-run", help="Show what would be touched."
-    ),
+    rc: Path | None = typer.Option(None, '--rc', help='Override rcfile path (default: ~/.zshrc).'),
+    dry_run: bool = typer.Option(False, '--dry-run', help='Show what would be touched.'),
 ) -> None:
     """Retired: Flowmory never modifies native host state."""
     raise PermissionError("E_HOST_WRITE_RETIRED")
@@ -1145,9 +1048,7 @@ def install_ide_companion_cmd(
 
 @hub_app.command("uninstall-shell-hook")
 def uninstall_shell_hook_cmd(
-    rc: Path | None = typer.Option(
-        None, "--rc", help="Override rcfile path (default: ~/.zshrc)."
-    ),
+    rc: Path | None = typer.Option(None, '--rc', help='Override rcfile path (default: ~/.zshrc).'),
 ) -> None:
     """Retired: Flowmory never modifies native host state."""
     raise PermissionError("E_HOST_WRITE_RETIRED")
@@ -1195,9 +1096,7 @@ def forget_cmd(
 @hub_app.command("retention")
 def retention_cmd(
     days: int = typer.Option(30, "--days", help="Delete events older than N days."),
-    bucket: str = typer.Option(
-        "processed", "--bucket", help="inbox|processed|rejected|failed"
-    ),
+    bucket: str = typer.Option('processed', '--bucket', help='inbox|processed|rejected|failed'),
     root: Path = wiki_arg(),
 ) -> None:
     """Drop event JSON files older than --days from one bucket."""
@@ -1205,12 +1104,7 @@ def retention_cmd(
     from flowmory import forget as flowmory_forget
 
     if bucket == "inbox":
-        typer.secho(
-            "refusing to apply retention against inbox (pending events are sacred)",
-            err=True,
-            fg=typer.colors.RED,
-        )
-        raise typer.Exit(2)
+        raise usage_error('refusing to apply retention against inbox (pending events are sacred)')
     removed = flowmory_forget.apply_retention(
         root.resolve(), bucket=bucket, older_than_days=days
     )
@@ -1244,7 +1138,7 @@ def install_ide_hooks_cmd(
 
 @hub_app.command("handoff-create")
 def handoff_create_cmd(
-    project_id: str = typer.Option(..., "--project-id", "-p"),
+    project_id: str = _project_id_option(),
     task_id: str = typer.Option(..., "--task-id", "-t"),
     objective: str = typer.Option("", "--objective", "-o"),
     current_state: str = typer.Option("", "--current-state", "-s"),
@@ -1272,7 +1166,7 @@ def handoff_create_cmd(
 
 @hub_app.command("handoff-current")
 def handoff_current_cmd(
-    project_id: str = typer.Option(..., "--project-id", "-p"),
+    project_id: str = _project_id_option(),
     root: Path = typer.Argument(Path(".")),
 ) -> None:
     """Print the active handoff (or nothing) for ``project_id``."""
@@ -1287,7 +1181,7 @@ def handoff_current_cmd(
 
 @hub_app.command("handoff-ack")
 def handoff_ack_cmd(
-    handoff_id: str = typer.Option(..., "--handoff-id"),
+    handoff_id: str = _handoff_id_option(),
     target_tool: str = typer.Option(..., "--target-tool"),
     root: Path = typer.Argument(Path(".")),
 ) -> None:
@@ -1301,7 +1195,7 @@ def handoff_ack_cmd(
 
 @hub_app.command("handoff-close")
 def handoff_close_cmd(
-    handoff_id: str = typer.Option(..., "--handoff-id"),
+    handoff_id: str = _handoff_id_option(),
     root: Path = typer.Argument(Path(".")),
 ) -> None:
     """Close a handoff: stamp ``closed_at`` and clear the active pointer."""

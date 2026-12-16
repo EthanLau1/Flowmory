@@ -19,7 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from flowmory.backup import _read_snapshot_file
-from flowmory.context_delivery import Block, budget_for, plan_delivery
+from flowmory.delivery_plan import Block, budget_for, plan_delivery
 from flowmory.privacy import redact_text, sanitize_event
 from flowmory.user_scope import ensure_user_scope
 

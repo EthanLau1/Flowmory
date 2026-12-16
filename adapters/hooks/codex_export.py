@@ -19,6 +19,7 @@ from pathlib import Path
 from typing import Any
 
 from flowmory import lifecycle
+from adapters.hooks._common import observe_once
 
 
 def _read_jsonl(path: Path) -> list[dict]:
@@ -115,15 +116,7 @@ def emit_session(
     session_id = summary["session_id"]
     seen = seen if seen is not None else set()
     start_key = f"start:{session_id}"
-    if start_key not in seen:
-        lifecycle.start(
-            root,
-            tool="codex",
-            project_path=project_path,
-            session_id=session_id,
-            source="watcher-observed",
-        )
-        seen.add(start_key)
+    observe_once(seen, start_key, lifecycle.start, root, 'codex', project_path, session_id)
     try:
         stat = session_path.stat()
     except OSError:
@@ -150,16 +143,9 @@ def emit_session(
         seen.add(event_key)
         settled = stat.st_mtime <= time.time() - settle_seconds
         stop_key = f"stop:{session_id}"
-        if settled and stop_key not in seen:
-            lifecycle.stop(
-                root,
-                tool="codex",
-                project_path=project_path,
-                session_id=session_id,
-                task="Codex local session observed idle",
-                source="watcher-observed",
-            )
-            seen.add(stop_key)
+        if settled:
+            observe_once(seen, stop_key, lifecycle.stop, root, 'codex', project_path, session_id,
+                         task='Codex local session observed idle')
         return result
     except Exception as exc:  # noqa: BLE001
         sys.stderr.write(f"codex adapter failed: {exc}\n")

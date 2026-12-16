@@ -29,7 +29,10 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import parse_qs, urlparse
 
+from flowmory.api_error import ApiError
+from flowmory.backup import _snapshot_id, _verify_staged_snapshot
 from flowmory import (
+    backup, key_store, restore_activation, webauth,
     DEFAULT_GATEWAY_HOST as DEFAULT_HOST,
     DEFAULT_GATEWAY_PORT as DEFAULT_PORT,
     MAX_BACKUP_BYTES,
@@ -80,17 +83,10 @@ class _LocalHTTPServer(ThreadingHTTPServer):
             self._slots.release()
 
 
-class ApiError(Exception):
-    def __init__(self, status: HTTPStatus, code: str, message: str, detail: Any = None):
-        super().__init__(message)
-        self.status, self.code, self.detail = status, code, detail
-
-
 def _is_authenticated(root: Path, auth_header: str) -> bool:
     if not auth_header or not auth_header.startswith("Bearer "):
         return False
     try:
-        from flowmory import webauth
         webauth.handle_me(root, None, auth_header)
         return True
     except Exception:
@@ -111,40 +107,6 @@ def _find_web_dist(root: Path) -> Path | None:
 
 _BACKUP_JOBS: dict[str, dict[str, Any]] = {}
 _RESTORE_JOBS: dict[str, dict[str, Any]] = {}
-
-
-def _snapshot_id(value: Any) -> str:
-    if not isinstance(value, str) or not re.fullmatch(r"bk_[0-9a-f]{16}", value):
-        raise ValueError("Invalid backup_id")
-    return value
-
-
-def _verify_staged_snapshot(staged_dir: Path) -> dict[str, Any]:
-    from flowmory import backup
-
-    manifest_file = staged_dir / backup.MANIFEST_FILENAME
-    if not manifest_file.is_file() or manifest_file.is_symlink():
-        raise ValueError("Snapshot manifest is missing or unsafe")
-    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
-    if not isinstance(manifest, dict) or manifest.get("product") not in (None, backup.PRODUCT):
-        raise ValueError("Snapshot manifest belongs to another product")
-    file_hashes = manifest.get("file_hashes")
-    if not isinstance(file_hashes, dict):
-        raise ValueError("Snapshot file hashes are missing")
-    for rel_p, exp_hash in file_hashes.items():
-        path = Path(rel_p)
-        if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] not in backup.SAFE_DIRS:
-            raise ValueError("Unsafe snapshot manifest path")
-        f = staged_dir / path
-        if f.is_symlink() or not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != exp_hash:
-            raise ValueError(f"Hash verification failed for {rel_p}")
-    for f in staged_dir.rglob("*"):
-        if f.is_symlink():
-            raise ValueError("Snapshot links are not supported")
-        rel_p = f.relative_to(staged_dir).as_posix()
-        if f.is_file() and rel_p != backup.MANIFEST_FILENAME and rel_p not in file_hashes:
-            raise ValueError(f"Untrusted unmanifested file found in backup: {rel_p}")
-    return manifest
 
 
 def _find_marker_in_root(root: Path, marker: str) -> bool:
@@ -177,7 +139,6 @@ _RESTORE_UNTRUSTED_PROOF_FIELDS = {
 
 
 def _restore_job_for(root: Path, restore_job_id: str) -> dict[str, Any] | None:
-    from flowmory import restore_activation
 
     job = _RESTORE_JOBS.get(restore_job_id)
     if not isinstance(restore_job_id, str) or not re.fullmatch(r"rst_[0-9a-f]{16}", restore_job_id):
@@ -228,7 +189,6 @@ def _require_durable_restore_owner(
     root: Path, restore_job_id: str, session: dict[str, Any]
 ) -> dict[str, Any]:
     """Require a persisted restore job and its owner before project binding access."""
-    from flowmory import restore_activation
 
     job = restore_activation.load_job(root, restore_job_id)
     if job is None:
@@ -249,7 +209,7 @@ def _native_restore_readback(root: Path, job: dict[str, Any]) -> dict[str, Any]:
     if not restore_job_id:
         return pending
 
-    from flowmory import capability_proof, local_tools, memory_federation, project_id, restore_activation
+    from flowmory import capability_proof, local_tools, memory_federation, project_id
     from flowmory.tool_registry import ToolRegistry
 
     history = restore_activation.load_history(root, restore_job_id)
@@ -379,7 +339,6 @@ def _native_restore_readback(root: Path, job: dict[str, Any]) -> dict[str, Any]:
 
 
 def _restore_job_response(root: Path, job: dict[str, Any], *, summary: bool = False) -> dict[str, Any]:
-    from flowmory import restore_activation
 
     response = {
         key: value for key, value in job.items()
@@ -420,7 +379,6 @@ def handle_api(
 def _dispatch(root, method, path, params, body, auth_header=""):
     if method == "POST" and path == "/api/tools/bind":
         raise ApiError(HTTPStatus.GONE, "E_HOST_WRITE_RETIRED", "Native host writes are retired")
-    from flowmory import key_store, restore_activation
     from flowmory.harvest import canonical_data_root
     from flowmory.runtime_lock import RuntimeBusyError, guard as runtime_guard
 
@@ -428,7 +386,7 @@ def _dispatch(root, method, path, params, body, auth_header=""):
     from flowmory.collection import validate_runtime_root
     validate_runtime_root(root)
     try:
-        from flowmory import local_tools, webauth
+        from flowmory import local_tools
 
         if method == "POST" and path == "/api/auth/logout":
             # Session revocation must work without running restore recovery.
@@ -480,9 +438,7 @@ def _dispatch(root, method, path, params, body, auth_header=""):
                 raise ApiError(HTTPStatus.FORBIDDEN, "E_LOCAL_ONLY", "Local owner access is required")
             read_only = path == "/api/tools/resolve"
         if not read_only:
-            public_post = {
-                "/api/auth/local", "/api/auth/wallet/nonce", "/api/auth/wallet/verify",
-            }
+            public_post = _OWNER_LOGIN_PATHS
             demo_post = {
                 "/api/workflow/collect", "/api/unified/publish", "/api/workflow/context-preview",
             }
@@ -536,9 +492,10 @@ def _dispatch_unlocked(
     body: Any,
     auth_header: str = "",
 ) -> Any:
+    fields = body if isinstance(body, dict) else {}
     if method == "POST" and path == "/api/tools/bind":
         raise ApiError(HTTPStatus.GONE, "E_HOST_WRITE_RETIRED", "Native host writes are retired")
-    from flowmory import backup, key_store, local_tools, restore_activation, webauth
+    from flowmory import local_tools
     from flowmory.user_scope import ensure_user_scope
 
     try:
@@ -651,38 +608,267 @@ def _dispatch_unlocked(
         config = json.loads(demo_config.read_text(encoding="utf-8"))
         if config.get("demo") is True and config.get("home"):
             demo_home = Path(config["home"])
-    if method == "GET" and path == "/api/restore/projects":
-        session = webauth.handle_me(root, None, auth_header)
-        restore_job_id = params.get("restore_job_id", [""])[0]
-        _require_durable_restore_owner(root, restore_job_id, session)
-        return local_tools.restore_project_sources(root, restore_job_id)
-    if method == "GET" and path == "/api/restore/jobs":
-        session = webauth.handle_me(root, None, auth_header)
-        from flowmory import restore_activation
+    if path.startswith("/api/releases/"):
+        return _dispatch_releases(root, method, path, params, body, auth_header)
+    if path.startswith("/api/project-sync/"):
+        return _dispatch_project_sync(root, method, path, body, auth_header, demo_home)
+    if path.startswith("/api/auto-backup/"):
+        return _dispatch_auto_backup(root, method, path, body, fields, auth_header)
+    if path.startswith("/api/restore/relocate/"):
+        return _dispatch_relocation(root, method, path, params, body, auth_header)
+    if path.startswith(("/api/tools/", "/api/workspaces/", "/api/workflow/")):
+        return _dispatch_tools(root, method, path, params, body, auth_header, demo_home)
+    if path.startswith(("/api/source/", "/api/collection/", "/api/refresh/", "/api/unified/", "/api/memory/")):
+        return _dispatch_reading(root, method, path, params, body, fields, auth_header)
+    if path.startswith(("/api/auth/", "/api/vault/")):
+        return _dispatch_account(root, method, path, body, fields, auth_header)
+    if path.startswith("/api/backup/"):
+        return _dispatch_backup(root, method, path, params, body, fields, auth_header)
+    if path.startswith("/api/restore/"):
+        return _dispatch_restore(root, method, path, params, body, fields, auth_header)
+    raise KeyError(path)
 
-        skipped = []
-        jobs = restore_activation.load_jobs(root, skipped=skipped)
-        visible = []
-        for stored_job in jobs:
-            if not _restore_job_owned_by(stored_job, session, root):
-                continue
-            try:
-                job = _restore_job_for(root, stored_job["restore_job_id"])
-                if job:
-                    visible.append(_restore_job_response(root, job, summary=True))
-            except (OSError, ValueError):
-                skipped.append(stored_job["restore_job_id"])
-        return {"jobs": visible, **({"skipped_jobs": len(skipped)}
-                                   if skipped and session["kind"] == "local" else {})}
-    if method == "GET" and path.startswith("/api/restore/jobs/"):
-        session = webauth.handle_me(root, None, auth_header)
-        restore_job_id = path.removeprefix("/api/restore/jobs/")
-        job = _restore_job_for(root, restore_job_id)
-        if not job:
-            raise ApiError(HTTPStatus.NOT_FOUND, "E_NOT_FOUND", "Restore job not found")
-        if not _restore_job_owned_by(job, session, root):
-            raise ApiError(HTTPStatus.FORBIDDEN, "E_RESTORE_OWNER", "Restore belongs to another workspace or session")
-        return _restore_job_response(root, job)
+
+def _dispatch_releases(
+    root: Path, method: str, path: str, params: dict[str, list[str]], body: Any, auth_header: str,
+) -> Any:
+    from flowmory import release_versions
+
+    webauth.handle_me(root, body if method == "POST" else None, auth_header)
+
+    def project_filter(label: str) -> str | None:
+        if set(params) - {"project_id"} or any(len(v) != 1 for v in params.values()):
+            raise ValueError(f"Invalid {label} parameters")
+        return (params.get("project_id") or [None])[0] or None
+
+    try:
+        if method == "GET" and path == "/api/releases/list":
+            proj_filter = project_filter("release list")
+            return {
+                "active_release_id": release_versions._active_release_id(root),
+                "releases": release_versions.list_releases(root, project_id=proj_filter),
+                "version_lock": release_versions.version_lock_status(root),
+            }
+        if method == "GET" and path == "/api/releases/diff":
+            if set(params) - {"from", "to", "project_id"} or any(len(v) != 1 for v in params.values()):
+                raise ValueError("Invalid release diff parameters")
+            from_id = (params.get("from") or [""])[0].strip()
+            to_id = (params.get("to") or [""])[0].strip()
+            if not from_id or not to_id:
+                raise ValueError("Both 'from' and 'to' release IDs are required")
+            proj_filter = (params.get("project_id") or [None])[0] or None
+            return release_versions.diff_releases(root, from_id, to_id, project_id=proj_filter)
+        if method == "GET" and path == "/api/releases/archive":
+            proj_filter = project_filter("archive")
+            return release_versions.read_filtered_archive(root, project_id=proj_filter)
+        if method == "GET" and path == "/api/releases/change-ledger":
+            proj_filter = project_filter("change ledger")
+            return release_versions.read_filtered_change_ledger(root, project_id=proj_filter)
+        if method == "POST" and path == "/api/releases/rollback/preview":
+            if not isinstance(body, dict) or not isinstance(body.get("target_release_id"), str):
+                raise ValueError("target_release_id must be a string")
+            return release_versions.plan_rollback(root, body["target_release_id"].strip())
+        if method == "POST" and path == "/api/releases/rollback/apply":
+            if not isinstance(body, dict) or not isinstance(body.get("target_release_id"), str):
+                raise ValueError("target_release_id must be a string")
+            if "expected_current_release_id" not in body:
+                raise ValueError("expected_current_release_id is required; preview rollback first")
+            expected_current = body.get("expected_current_release_id")
+            if expected_current is not None and not isinstance(expected_current, str):
+                raise ValueError("expected_current_release_id must be a string or null")
+            lock_flag = body.get("lock", True)
+            if not isinstance(lock_flag, bool):
+                raise ValueError("lock must be a boolean")
+            target_sha = body.get("expected_target_sha256")
+            if target_sha is not None and (not isinstance(target_sha, str)
+                                           or not re.fullmatch(r"[0-9a-f]{64}", target_sha)):
+                raise ValueError("expected_target_sha256 must be a release digest")
+            result = release_versions.apply_rollback(
+                root,
+                body["target_release_id"].strip(),
+                lock=lock_flag,
+                expected_current_release_id=expected_current.strip() if isinstance(expected_current, str) else None,
+                **({"expected_target_sha256": target_sha} if target_sha is not None else {}),
+            )
+            if result.get("status") == "conflict":
+                raise ApiError(
+                    HTTPStatus.CONFLICT,
+                    "E_RELEASE_CONFLICT",
+                    "Active release changed after preview; preview again",
+                    detail=result,
+                )
+            if result.get("status") == "blocked":
+                raise ApiError(
+                    HTTPStatus.CONFLICT,
+                    "E_ROLLBACK_BLOCKED",
+                    f"Rollback blocked: {result.get('reason') or 'not_eligible'}",
+                    detail=result,
+                )
+            return result
+        if method == "POST" and path == "/api/releases/unlock":
+            return release_versions.unlock_version(root)
+        raise KeyError(path)
+    except PermissionError as exc:
+        raise ApiError(HTTPStatus.FORBIDDEN, "E_FORBIDDEN", str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise ApiError(HTTPStatus.NOT_FOUND, "E_NOT_FOUND", str(exc)) from exc
+
+
+def _dispatch_project_sync(
+    root: Path, method: str, path: str, body: Any, auth_header: str, demo_home: Path | None,
+) -> Any:
+    from flowmory import local_tools, memory_federation, project_sync
+
+    session, kind, session_id = webauth._require_session(root, auth_header)
+    sid_part = ":".join(map(str, session_id)) if isinstance(session_id, tuple) else str(session_id)
+    session_key = f"{kind}:{session.get('wallet', '')}:{sid_part}"
+    try:
+        if method == "GET" and path == "/api/project-sync/status":
+            release = memory_federation._load_release(root, require_digest=True)
+            active_rid = release.get("release_id") if release.get("status") != "paused" else None
+            discovery = local_tools.discover(root, home=demo_home)
+            tool_states = [
+                {
+                    "tool_id": t.get("tool_id"),
+                    "display_name": t.get("display_name") or t.get("tool_id"),
+                    "installed": bool(t.get("installed")),
+                    "configured": bool(t.get("configured")),
+                    "pending_host_trust": bool(
+                        (t.get("bound_receipt") or {}).get("status") == "awaiting_host_trust"
+                        or (t.get("bound_receipt") or {}).get("requires_host_trust")
+                    ),
+                    "verified_read": bool((t.get("native_consumption") or {}).get("context_verified")),
+                    "diagnostic_readback": bool(t.get("readback_verified")
+                                                or t.get("coverage_status") == "verified_callbacks"),
+                    "host_trust_hint": (t.get("bound_receipt") or {}).get("host_trust_hint") or "",
+                }
+                for t in (discovery.get("tools") or [])
+                if isinstance(t, dict)
+            ]
+            return {
+                "active_release_id": active_rid,
+                "projects": project_sync.list_sync_status(
+                    root, active_release_id=active_rid, include_unassigned_ledger=True,
+                ),
+                "tools": tool_states,
+                "allowed_targets": list(project_sync.ALLOWED_TARGETS),
+                "default_targets": list(project_sync.DEFAULT_TARGETS),
+            }
+        previews = {
+            "/api/project-sync/preview": project_sync.plan_project_sync,
+            "/api/project-sync/remove/preview": project_sync.plan_remove_project_sync,
+        }
+        confirmations = {
+            "/api/project-sync/confirm": project_sync.apply_project_sync,
+            "/api/project-sync/remove/confirm": project_sync.remove_project_sync,
+        }
+        if method != "POST" or (path not in previews and path not in confirmations):
+            raise KeyError(path)
+        if not isinstance(body, dict) or not isinstance(body.get("project_path"), str):
+            raise ValueError("project_path must be a string")
+        raw_targets = body.get("targets")
+        targets = tuple(raw_targets) if isinstance(raw_targets, list) else project_sync.DEFAULT_TARGETS
+        project = Path(body["project_path"])
+        if path in previews:
+            plan = previews[path](
+                root, project, targets=targets, issue_ticket=True, session_key=session_key,
+            )
+            return project_sync.sanitize_plan_for_web(plan)
+
+        plan_hash = body.get("plan_hash")
+        if not isinstance(plan_hash, str) or not plan_hash.strip():
+            raise ValueError("plan_hash confirmation ticket is required")
+        return confirmations[path](
+            root, project, targets=targets, plan_hash=plan_hash.strip(),
+            require_ticket=True, session_key=session_key,
+        )
+    except PermissionError as exc:
+        raise ApiError(HTTPStatus.FORBIDDEN, "E_FORBIDDEN", str(exc)) from exc
+    except project_sync.SyncNeedsReviewError as exc:
+        raise ApiError(
+            HTTPStatus.CONFLICT,
+            "E_SYNC_NEEDS_REVIEW",
+            str(exc),
+            detail={"project_id": exc.project_id, "rollback_errors": exc.rollback_errors},
+        ) from exc
+
+
+def _dispatch_auto_backup(
+    root: Path, method: str, path: str, body: Any, fields: dict, auth_header: str,
+) -> Any:
+    from flowmory import auto_backup
+
+    webauth.handle_me(root, body if method == "POST" else None, auth_header)
+    if method == "GET" and path == "/api/auto-backup/status":
+        return auto_backup.get_status(root)
+    if method == "POST" and path == "/api/auto-backup/policy":
+        if not isinstance(body, dict) or type(body.get("enabled")) is not bool:
+            raise ValueError("enabled must be a boolean")
+        interval_hours = body.get("interval_hours", auto_backup.DEFAULT_INTERVAL_HOURS)
+        retention_count = body.get("retention_count", auto_backup.DEFAULT_RETENTION_COUNT)
+        policy = auto_backup.update_policy(
+            root,
+            enabled=body["enabled"],
+            interval_hours=interval_hours,
+            retention_count=retention_count,
+        )
+        return {"policy": policy, "status": auto_backup.get_status(root)}
+    if method == "POST" and path == "/api/auto-backup/run":
+        force = fields.get("force", True)
+        if type(force) is not bool:
+            raise ValueError("force must be a boolean")
+        return auto_backup.run_scheduled_backup(root, force=force)
+    raise KeyError(path)
+
+
+def _dispatch_relocation(
+    root: Path, method: str, path: str, params: dict[str, list[str]], body: Any, auth_header: str,
+) -> Any:
+    from flowmory import restore_relocate
+
+    session, kind, session_id = webauth._require_session(root, auth_header)
+    sid_part = ":".join(map(str, session_id)) if isinstance(session_id, tuple) else str(session_id)
+    session_key = f"{kind}:{session.get('wallet', '')}:{sid_part}"
+    owner = {**session, "kind": kind}
+    try:
+        if method == "GET" and path == "/api/restore/relocate/status":
+            restore_job_id = (params.get("restore_job_id") or [""])[0].strip()
+            _require_durable_restore_owner(root, restore_job_id, owner)
+            return restore_relocate.list_relocation_status(root, restore_job_id)
+        if method == "POST" and path == "/api/restore/relocate/preview":
+            if not isinstance(body, dict):
+                raise ValueError("JSON object body required")
+            restore_job_id = body.get("restore_job_id")
+            source_project_id = body.get("source_project_id")
+            target_path = body.get("target_path")
+            if not all(isinstance(v, str) and v.strip() for v in (restore_job_id, source_project_id, target_path)):
+                raise ValueError("restore_job_id, source_project_id, and target_path must be non-empty strings")
+            _require_durable_restore_owner(root, restore_job_id.strip(), owner)
+            return restore_relocate.plan_relocation(
+                root,
+                restore_job_id=restore_job_id.strip(),
+                source_project_id=source_project_id.strip(),
+                target_path=Path(target_path.strip()),
+                session_key=session_key,
+            )
+        if method == "POST" and path == "/api/restore/relocate/confirm":
+            if not isinstance(body, dict) or not isinstance(body.get("plan_hash"), str) or not body["plan_hash"].strip():
+                raise ValueError("plan_hash confirmation ticket is required")
+            return restore_relocate.confirm_relocation(
+                root,
+                plan_hash=body["plan_hash"].strip(),
+                session_key=session_key,
+            )
+        raise KeyError(path)
+    except PermissionError as exc:
+        raise ApiError(HTTPStatus.FORBIDDEN, "E_FORBIDDEN", str(exc)) from exc
+
+
+def _dispatch_tools(
+    root: Path, method: str, path: str, params: dict[str, list[str]], body: Any, auth_header: str, demo_home: Path | None,
+) -> Any:
+    from flowmory import local_tools
+
     if method == "POST" and path == "/api/tools/resolve":
         if webauth.handle_me(root, None, auth_header)["kind"] != "local":
             raise ApiError(HTTPStatus.FORBIDDEN, "E_LOCAL_ONLY", "Local owner access is required")
@@ -743,6 +929,44 @@ def _dispatch_unlocked(
         return local_tools.apply_tool_binding(root, body["plan_hash"], home=demo_home,
                                               session_key=hashlib.sha256(auth_header.encode()).hexdigest())
 
+    if method == "GET" and path in {"/api/tools/discover", "/api/tools/probe"}:
+        discovery = local_tools.discover(root, home=demo_home)
+        if local_tools._demo_config(root).get("demo") is not True and not _is_authenticated(root, auth_header):
+            discovery.pop("workflow", None)
+            discovery["manual_inputs"] = []
+            minimal_tools = []
+            for tool in discovery.get("tools") or []:
+                if not isinstance(tool, dict):
+                    continue
+                probe = tool.get("host_probe") if isinstance(tool.get("host_probe"), dict) else {}
+                minimal_tools.append({
+                    "tool_id": tool.get("tool_id"),
+                    "display_name": tool.get("display_name"),
+                    "discovered": bool(tool.get("discovered")),
+                    "configured": bool(tool.get("configured")),
+                    "coverage_status": tool.get("coverage_status"),
+                    "native_consumption": tool.get("native_consumption"),
+                    "host_probe": {"status": probe.get("status")},
+                })
+            discovery["tools"] = minimal_tools
+        return discovery
+    if method == "POST" and path == "/api/tools/register":
+        if webauth.handle_me(root, None, auth_header)["kind"] != "local":
+            raise ApiError(HTTPStatus.FORBIDDEN, "E_LOCAL_ONLY", "Local owner access is required")
+        if not isinstance(body, dict) or not isinstance(body.get("input"), str):
+            raise ValueError("input must be a string")
+        return local_tools.register(root, body["input"], home=demo_home)
+    if method == "GET" and path == "/api/workflow/status":
+        project_id = params.get("project_id", [None])[0]
+        if local_tools._demo_config(root).get("demo") is not True and not _is_authenticated(root, auth_header):
+            return {"recent_results": [], "pending_risks": []}
+        return local_tools.workflow_status(root, project_id=project_id)
+    raise KeyError(path)
+
+
+def _dispatch_reading(
+    root: Path, method: str, path: str, params: dict[str, list[str]], body: Any, fields: dict, auth_header: str,
+) -> Any:
     if method == "GET" and path == "/api/source/view":
         from flowmory.source_view import read_published_source
 
@@ -818,272 +1042,53 @@ def _dispatch_unlocked(
             return unified_status(root, offset=offset, authenticated=authenticated)
         except ValueError as exc:
             raise ApiError(HTTPStatus.SERVICE_UNAVAILABLE, "E_UNIFIED_RELEASE", str(exc)) from exc
-    if method == "GET" and path in {"/api/tools/discover", "/api/tools/probe"}:
-        discovery = local_tools.discover(root, home=demo_home)
-        if local_tools._demo_config(root).get("demo") is not True and not _is_authenticated(root, auth_header):
-            discovery.pop("workflow", None)
-            discovery["manual_inputs"] = []
-            minimal_tools = []
-            for tool in discovery.get("tools") or []:
-                if not isinstance(tool, dict):
-                    continue
-                probe = tool.get("host_probe") if isinstance(tool.get("host_probe"), dict) else {}
-                minimal_tools.append({
-                    "tool_id": tool.get("tool_id"),
-                    "display_name": tool.get("display_name"),
-                    "discovered": bool(tool.get("discovered")),
-                    "configured": bool(tool.get("configured")),
-                    "coverage_status": tool.get("coverage_status"),
-                    "native_consumption": tool.get("native_consumption"),
-                    "host_probe": {"status": probe.get("status")},
-                })
-            discovery["tools"] = minimal_tools
-        return discovery
-    if method == "POST" and path == "/api/tools/register":
-        if webauth.handle_me(root, None, auth_header)["kind"] != "local":
+    if method == "POST" and path == "/api/memory/recall":
+        session = webauth.handle_me(root, body, auth_header)
+        question = fields.get("question")
+        if not isinstance(question, str) or not question.strip() or len(question) > 2000:
+            raise ValueError("question must contain 1 to 2,000 characters")
+        project_path = fields.get("project_path")
+        if project_path is not None and (not isinstance(project_path, str) or len(project_path) > 4096):
+            raise ValueError("project_path must be a string of at most 4,096 characters")
+        scope = fields.get("scope")
+        if scope is not None and scope not in ("owner", "project", "global-only"):
+            raise ValueError("Invalid recall scope")
+        if scope == "owner" and session["kind"] != "local":
             raise ApiError(HTTPStatus.FORBIDDEN, "E_LOCAL_ONLY", "Local owner access is required")
-        if not isinstance(body, dict) or not isinstance(body.get("input"), str):
-            raise ValueError("input must be a string")
-        return local_tools.register(root, body["input"], home=demo_home)
-    if method == "POST" and path == "/api/tools/bind":
-        raise ValueError(
-            "Direct tool binding is disabled; preview a plan at /api/tools/plan and confirm at /api/tools/apply"
+        if scope in ("owner", "global-only") and project_path:
+            raise ValueError("This recall scope must not select a project path")
+        release_id = fields.get("release_id")
+        if release_id is not None and (not isinstance(release_id, str) or not release_id or len(release_id) > 128):
+            raise ValueError("Invalid recall release")
+        limit = fields.get("limit", 6)
+        if type(limit) is not int or not 1 <= limit <= 20:
+            raise ValueError("limit must be an integer between 1 and 20")
+        mode = fields.get("mode", "compact")
+        if mode not in {"compact", "deep"}:
+            raise ValueError("mode must be compact or deep")
+        native_trace = fields.get("native_trace")
+        if native_trace is not None:
+            if not isinstance(native_trace, dict) or set(native_trace) != {"restore_job_id", "session_id"}:
+                raise ValueError("native_trace requires restore_job_id and session_id")
+            _require_durable_restore_owner(root, native_trace.get("restore_job_id"), session)
+        from flowmory import memory_api
+
+        return memory_api.recall(
+            root,
+            question.strip(),
+            project_path=project_path.strip() if project_path and project_path.strip() else None,
+            limit=limit,
+            mode=mode,
+            **({"scope": scope} if scope is not None else {}),
+            **({"release_id": release_id} if release_id is not None else {}),
+            **({"native_trace": native_trace} if native_trace is not None else {}),
         )
-    if method == "GET" and path == "/api/workflow/status":
-        project_id = params.get("project_id", [None])[0]
-        if local_tools._demo_config(root).get("demo") is not True and not _is_authenticated(root, auth_header):
-            return {"recent_results": [], "pending_risks": []}
-        return local_tools.workflow_status(root, project_id=project_id)
+    raise KeyError(path)
 
-    # V1 Item 3 Group 1: Versioned Dual-Document Manual & Whole-Release Rollback
-    if path.startswith("/api/releases/"):
-        from flowmory import release_versions
 
-        webauth.handle_me(root, body if method == "POST" else None, auth_header)
-        try:
-            if method == "GET" and path == "/api/releases/list":
-                if set(params) - {"project_id"} or any(len(v) != 1 for v in params.values()):
-                    raise ValueError("Invalid release list parameters")
-                proj_filter = (params.get("project_id") or [None])[0] or None
-                return {
-                    "active_release_id": release_versions._active_release_id(root),
-                    "releases": release_versions.list_releases(root, project_id=proj_filter),
-                    "version_lock": release_versions.version_lock_status(root),
-                }
-            if method == "GET" and path == "/api/releases/diff":
-                if set(params) - {"from", "to", "project_id"} or any(len(v) != 1 for v in params.values()):
-                    raise ValueError("Invalid release diff parameters")
-                from_id = (params.get("from") or [""])[0].strip()
-                to_id = (params.get("to") or [""])[0].strip()
-                if not from_id or not to_id:
-                    raise ValueError("Both 'from' and 'to' release IDs are required")
-                proj_filter = (params.get("project_id") or [None])[0] or None
-                return release_versions.diff_releases(root, from_id, to_id, project_id=proj_filter)
-            if method == "GET" and path == "/api/releases/archive":
-                if set(params) - {"project_id"} or any(len(v) != 1 for v in params.values()):
-                    raise ValueError("Invalid archive parameters")
-                proj_filter = (params.get("project_id") or [None])[0] or None
-                return release_versions.read_filtered_archive(root, project_id=proj_filter)
-            if method == "GET" and path == "/api/releases/change-ledger":
-                if set(params) - {"project_id"} or any(len(v) != 1 for v in params.values()):
-                    raise ValueError("Invalid change ledger parameters")
-                proj_filter = (params.get("project_id") or [None])[0] or None
-                return release_versions.read_filtered_change_ledger(root, project_id=proj_filter)
-            if method == "POST" and path == "/api/releases/rollback/preview":
-                if not isinstance(body, dict) or not isinstance(body.get("target_release_id"), str):
-                    raise ValueError("target_release_id must be a string")
-                return release_versions.plan_rollback(root, body["target_release_id"].strip())
-            if method == "POST" and path == "/api/releases/rollback/apply":
-                if not isinstance(body, dict) or not isinstance(body.get("target_release_id"), str):
-                    raise ValueError("target_release_id must be a string")
-                if "expected_current_release_id" not in body:
-                    raise ValueError("expected_current_release_id is required; preview rollback first")
-                expected_current = body.get("expected_current_release_id")
-                if expected_current is not None and not isinstance(expected_current, str):
-                    raise ValueError("expected_current_release_id must be a string or null")
-                lock_flag = body.get("lock", True)
-                if not isinstance(lock_flag, bool):
-                    raise ValueError("lock must be a boolean")
-                target_sha = body.get("expected_target_sha256")
-                if target_sha is not None and (not isinstance(target_sha, str)
-                                               or not re.fullmatch(r"[0-9a-f]{64}", target_sha)):
-                    raise ValueError("expected_target_sha256 must be a release digest")
-                result = release_versions.apply_rollback(
-                    root,
-                    body["target_release_id"].strip(),
-                    lock=lock_flag,
-                    expected_current_release_id=expected_current.strip() if isinstance(expected_current, str) else None,
-                    **({"expected_target_sha256": target_sha} if target_sha is not None else {}),
-                )
-                if result.get("status") == "conflict":
-                    raise ApiError(
-                        HTTPStatus.CONFLICT,
-                        "E_RELEASE_CONFLICT",
-                        "Active release changed after preview; preview again",
-                        detail=result,
-                    )
-                if result.get("status") == "blocked":
-                    raise ApiError(
-                        HTTPStatus.CONFLICT,
-                        "E_ROLLBACK_BLOCKED",
-                        f"Rollback blocked: {result.get('reason') or 'not_eligible'}",
-                        detail=result,
-                    )
-                return result
-            if method == "POST" and path == "/api/releases/unlock":
-                return release_versions.unlock_version(root)
-            raise KeyError(path)
-        except PermissionError as exc:
-            raise ApiError(HTTPStatus.FORBIDDEN, "E_FORBIDDEN", str(exc)) from exc
-        except FileNotFoundError as exc:
-            raise ApiError(HTTPStatus.NOT_FOUND, "E_NOT_FOUND", str(exc)) from exc
-
-    # V1 Item 3 Group 2: 3-Step Project Sync Gate (Preview -> Confirm -> Remove)
-    if path.startswith("/api/project-sync/"):
-        from flowmory import memory_federation, project_sync
-
-        session, kind, session_id = webauth._require_session(root, auth_header)
-        sid_part = ":".join(map(str, session_id)) if isinstance(session_id, tuple) else str(session_id)
-        session_key = f"{kind}:{session.get('wallet', '')}:{sid_part}"
-        try:
-            if method == "GET" and path == "/api/project-sync/status":
-                release = memory_federation._load_release(root, require_digest=True)
-                active_rid = release.get("release_id") if release.get("status") != "paused" else None
-                discovery = local_tools.discover(root, home=demo_home)
-                tool_states = [
-                    {
-                        "tool_id": t.get("tool_id"),
-                        "display_name": t.get("display_name") or t.get("tool_id"),
-                        "installed": bool(t.get("installed")),
-                        "configured": bool(t.get("configured")),
-                        "pending_host_trust": bool(
-                            (t.get("bound_receipt") or {}).get("status") == "awaiting_host_trust"
-                            or (t.get("bound_receipt") or {}).get("requires_host_trust")
-                        ),
-                        "verified_read": bool((t.get("native_consumption") or {}).get("context_verified")),
-                        "diagnostic_readback": bool(t.get("readback_verified")
-                                                    or t.get("coverage_status") == "verified_callbacks"),
-                        "host_trust_hint": (t.get("bound_receipt") or {}).get("host_trust_hint") or "",
-                    }
-                    for t in (discovery.get("tools") or [])
-                    if isinstance(t, dict)
-                ]
-                return {
-                    "active_release_id": active_rid,
-                    "projects": project_sync.list_sync_status(
-                        root, active_release_id=active_rid, include_unassigned_ledger=True,
-                    ),
-                    "tools": tool_states,
-                    "allowed_targets": list(project_sync.ALLOWED_TARGETS),
-                    "default_targets": list(project_sync.DEFAULT_TARGETS),
-                }
-            previews = {
-                "/api/project-sync/preview": project_sync.plan_project_sync,
-                "/api/project-sync/remove/preview": project_sync.plan_remove_project_sync,
-            }
-            confirmations = {
-                "/api/project-sync/confirm": project_sync.apply_project_sync,
-                "/api/project-sync/remove/confirm": project_sync.remove_project_sync,
-            }
-            if method != "POST" or (path not in previews and path not in confirmations):
-                raise KeyError(path)
-            if not isinstance(body, dict) or not isinstance(body.get("project_path"), str):
-                raise ValueError("project_path must be a string")
-            raw_targets = body.get("targets")
-            targets = tuple(raw_targets) if isinstance(raw_targets, list) else project_sync.DEFAULT_TARGETS
-            project = Path(body["project_path"])
-            if path in previews:
-                plan = previews[path](
-                    root, project, targets=targets, issue_ticket=True, session_key=session_key,
-                )
-                return project_sync.sanitize_plan_for_web(plan)
-
-            plan_hash = body.get("plan_hash")
-            if not isinstance(plan_hash, str) or not plan_hash.strip():
-                raise ValueError("plan_hash confirmation ticket is required")
-            return confirmations[path](
-                root, project, targets=targets, plan_hash=plan_hash.strip(),
-                require_ticket=True, session_key=session_key,
-            )
-        except PermissionError as exc:
-            raise ApiError(HTTPStatus.FORBIDDEN, "E_FORBIDDEN", str(exc)) from exc
-        except project_sync.SyncNeedsReviewError as exc:
-            raise ApiError(
-                HTTPStatus.CONFLICT,
-                "E_SYNC_NEEDS_REVIEW",
-                str(exc),
-                detail={"project_id": exc.project_id, "rollback_errors": exc.rollback_errors},
-            ) from exc
-
-    # V1 Item 4 Group 1: Scheduled Automatic Encrypted Backup
-    if path.startswith("/api/auto-backup/"):
-        from flowmory import auto_backup
-
-        webauth.handle_me(root, body if method == "POST" else None, auth_header)
-        if method == "GET" and path == "/api/auto-backup/status":
-            return auto_backup.get_status(root)
-        if method == "POST" and path == "/api/auto-backup/policy":
-            if not isinstance(body, dict) or type(body.get("enabled")) is not bool:
-                raise ValueError("enabled must be a boolean")
-            interval_hours = body.get("interval_hours", auto_backup.DEFAULT_INTERVAL_HOURS)
-            retention_count = body.get("retention_count", auto_backup.DEFAULT_RETENTION_COUNT)
-            policy = auto_backup.update_policy(
-                root,
-                enabled=body["enabled"],
-                interval_hours=interval_hours,
-                retention_count=retention_count,
-            )
-            return {"policy": policy, "status": auto_backup.get_status(root)}
-        if method == "POST" and path == "/api/auto-backup/run":
-            fields = body if isinstance(body, dict) else {}
-            force = fields.get("force", True)
-            if type(force) is not bool:
-                raise ValueError("force must be a boolean")
-            return auto_backup.run_scheduled_backup(root, force=force)
-        raise KeyError(path)
-
-    # V1 Item 4 Group 2: Post-Restore Folder Relocation Wizard (Preview -> Confirm)
-    if path.startswith("/api/restore/relocate/"):
-        from flowmory import restore_relocate
-
-        session, kind, session_id = webauth._require_session(root, auth_header)
-        sid_part = ":".join(map(str, session_id)) if isinstance(session_id, tuple) else str(session_id)
-        session_key = f"{kind}:{session.get('wallet', '')}:{sid_part}"
-        owner = {**session, "kind": kind}
-        try:
-            if method == "GET" and path == "/api/restore/relocate/status":
-                restore_job_id = (params.get("restore_job_id") or [""])[0].strip()
-                _require_durable_restore_owner(root, restore_job_id, owner)
-                return restore_relocate.list_relocation_status(root, restore_job_id)
-            if method == "POST" and path == "/api/restore/relocate/preview":
-                if not isinstance(body, dict):
-                    raise ValueError("JSON object body required")
-                restore_job_id = body.get("restore_job_id")
-                source_project_id = body.get("source_project_id")
-                target_path = body.get("target_path")
-                if not all(isinstance(v, str) and v.strip() for v in (restore_job_id, source_project_id, target_path)):
-                    raise ValueError("restore_job_id, source_project_id, and target_path must be non-empty strings")
-                _require_durable_restore_owner(root, restore_job_id.strip(), owner)
-                return restore_relocate.plan_relocation(
-                    root,
-                    restore_job_id=restore_job_id.strip(),
-                    source_project_id=source_project_id.strip(),
-                    target_path=Path(target_path.strip()),
-                    session_key=session_key,
-                )
-            if method == "POST" and path == "/api/restore/relocate/confirm":
-                if not isinstance(body, dict) or not isinstance(body.get("plan_hash"), str) or not body["plan_hash"].strip():
-                    raise ValueError("plan_hash confirmation ticket is required")
-                return restore_relocate.confirm_relocation(
-                    root,
-                    plan_hash=body["plan_hash"].strip(),
-                    session_key=session_key,
-                )
-            raise KeyError(path)
-        except PermissionError as exc:
-            raise ApiError(HTTPStatus.FORBIDDEN, "E_FORBIDDEN", str(exc)) from exc
-
-    # Entry 2: Local or verified-wallet authentication
+def _dispatch_account(
+    root: Path, method: str, path: str, body: Any, fields: dict, auth_header: str,
+) -> Any:
     if method == "POST" and path == "/api/auth/local":
         return webauth.handle_local(root, body)
     if method == "POST" and path == "/api/auth/wallet/nonce":
@@ -1107,10 +1112,8 @@ def _dispatch_unlocked(
         return key_store.create_vault(root)
     if method == "POST" and path == "/api/vault/verify-recovery":
         session = webauth.handle_me(root, body, auth_header)
-        fields = body if isinstance(body, dict) else {}
         return key_store.verify_recovery(root, fields.get("vault_id", ""), fields.get("recovery_code", ""))
     if method == "POST" and path == "/api/vault/unlock":
-        fields = body if isinstance(body, dict) else {}
         with webauth.vault_unlock_guard(root, auth_header) as context:
             return key_store.unlock_vault(
                 root,
@@ -1120,12 +1123,15 @@ def _dispatch_unlocked(
             )
     if method == "POST" and path == "/api/vault/lock":
         session, _, session_id = webauth._require_session(root, auth_header)
-        fields = body if isinstance(body, dict) else {}
         key_store.lock_vault(root, fields.get("key_handle", ""), session_id=session_id,
                              session_wallet=session["wallet"], vault_id=fields.get("vault_id"))
         return {"ok": True}
+    raise KeyError(path)
 
-    # Entry 2: Backup Jobs & List
+
+def _dispatch_backup(
+    root: Path, method: str, path: str, params: dict[str, list[str]], body: Any, fields: dict, auth_header: str,
+) -> Any:
     if method == "GET" and path == "/api/backup/list":
         session = webauth.handle_me(root, body, auth_header)
         wallet_scope = None if session.get("kind") == "local" else session["wallet"]
@@ -1171,7 +1177,6 @@ def _dispatch_unlocked(
 
     if method == "POST" and path == "/api/backup/create":
         session, kind, session_id = webauth._require_session(root, auth_header)
-        fields = body if isinstance(body, dict) else {}
         wallet = session.get("wallet", "local_wallet")
 
         mode = fields.get("mode", "local")
@@ -1257,53 +1262,56 @@ def _dispatch_unlocked(
         record["status"] = "complete"
         return record
 
-    # Two-Phase Restore
-    if method == "POST" and path == "/api/memory/recall":
+    if method == "POST" and path == "/api/backup/restore":
         session = webauth.handle_me(root, body, auth_header)
-        fields = body if isinstance(body, dict) else {}
-        question = fields.get("question")
-        if not isinstance(question, str) or not question.strip() or len(question) > 2000:
-            raise ValueError("question must contain 1 to 2,000 characters")
-        project_path = fields.get("project_path")
-        if project_path is not None and (not isinstance(project_path, str) or len(project_path) > 4096):
-            raise ValueError("project_path must be a string of at most 4,096 characters")
-        scope = fields.get("scope")
-        if scope is not None and scope not in ("owner", "project", "global-only"):
-            raise ValueError("Invalid recall scope")
-        if scope == "owner" and session["kind"] != "local":
-            raise ApiError(HTTPStatus.FORBIDDEN, "E_LOCAL_ONLY", "Local owner access is required")
-        if scope in ("owner", "global-only") and project_path:
-            raise ValueError("This recall scope must not select a project path")
-        release_id = fields.get("release_id")
-        if release_id is not None and (not isinstance(release_id, str) or not release_id or len(release_id) > 128):
-            raise ValueError("Invalid recall release")
-        limit = fields.get("limit", 6)
-        if type(limit) is not int or not 1 <= limit <= 20:
-            raise ValueError("limit must be an integer between 1 and 20")
-        mode = fields.get("mode", "compact")
-        if mode not in {"compact", "deep"}:
-            raise ValueError("mode must be compact or deep")
-        native_trace = fields.get("native_trace")
-        if native_trace is not None:
-            if not isinstance(native_trace, dict) or set(native_trace) != {"restore_job_id", "session_id"}:
-                raise ValueError("native_trace requires restore_job_id and session_id")
-            _require_durable_restore_owner(root, native_trace.get("restore_job_id"), session)
-        from flowmory import memory_api
-
-        return memory_api.recall(
-            root,
-            question.strip(),
-            project_path=project_path.strip() if project_path and project_path.strip() else None,
-            limit=limit,
-            mode=mode,
-            **({"scope": scope} if scope is not None else {}),
-            **({"release_id": release_id} if release_id is not None else {}),
-            **({"native_trace": native_trace} if native_trace is not None else {}),
+        if session.get("kind") == "local":
+            raise ApiError(HTTPStatus.FORBIDDEN, "E_LOCAL_ONLY", "Use staged restore with explicit activation")
+        raise ApiError(
+            HTTPStatus.FORBIDDEN,
+            "E_STAGED_RESTORE_REQUIRED",
+            "Use staged restore with explicit activation",
         )
+    raise KeyError(path)
 
+
+def _dispatch_restore(
+    root: Path, method: str, path: str, params: dict[str, list[str]], body: Any, fields: dict, auth_header: str,
+) -> Any:
+    from flowmory import local_tools
+
+    if method == "GET" and path == "/api/restore/projects":
+        session = webauth.handle_me(root, None, auth_header)
+        restore_job_id = params.get("restore_job_id", [""])[0]
+        _require_durable_restore_owner(root, restore_job_id, session)
+        return local_tools.restore_project_sources(root, restore_job_id)
+    if method == "GET" and path == "/api/restore/jobs":
+        session = webauth.handle_me(root, None, auth_header)
+
+        skipped = []
+        jobs = restore_activation.load_jobs(root, skipped=skipped)
+        visible = []
+        for stored_job in jobs:
+            if not _restore_job_owned_by(stored_job, session, root):
+                continue
+            try:
+                job = _restore_job_for(root, stored_job["restore_job_id"])
+                if job:
+                    visible.append(_restore_job_response(root, job, summary=True))
+            except (OSError, ValueError):
+                skipped.append(stored_job["restore_job_id"])
+        return {"jobs": visible, **({"skipped_jobs": len(skipped)}
+                                   if skipped and session["kind"] == "local" else {})}
+    if method == "GET" and path.startswith("/api/restore/jobs/"):
+        session = webauth.handle_me(root, None, auth_header)
+        restore_job_id = path.removeprefix("/api/restore/jobs/")
+        job = _restore_job_for(root, restore_job_id)
+        if not job:
+            raise ApiError(HTTPStatus.NOT_FOUND, "E_NOT_FOUND", "Restore job not found")
+        if not _restore_job_owned_by(job, session, root):
+            raise ApiError(HTTPStatus.FORBIDDEN, "E_RESTORE_OWNER", "Restore belongs to another workspace or session")
+        return _restore_job_response(root, job)
     if method == "POST" and path == "/api/restore/prepare":
         session = webauth.handle_me(root, body, auth_header)
-        fields = body if isinstance(body, dict) else {}
         if fields.get("format") not in (None, backup.EXPORT_FORMAT):
             raise ValueError("Snapshot format belongs to another product")
         backup_id = _snapshot_id(fields.get("backup_id"))
@@ -1375,7 +1383,6 @@ def _dispatch_unlocked(
     if method == "POST" and path == "/api/restore/activate":
         raw_session, kind, session_id = webauth._require_session(root, auth_header)
         session = {**raw_session, "kind": kind}
-        fields = body if isinstance(body, dict) else {}
         restore_job_id = fields.get("restore_job_id") or fields.get("job_id")
         if not restore_job_id:
             raise ValueError("Invalid or missing restore_job_id")
@@ -1452,7 +1459,6 @@ def _dispatch_unlocked(
 
     if method == "POST" and path == "/api/restore/verify-readback":
         session = webauth.handle_me(root, body, auth_header)
-        fields = body if isinstance(body, dict) else {}
         restore_job_id = fields.get("restore_job_id") or fields.get("job_id")
         if not restore_job_id:
             raise ValueError("Invalid or missing restore_job_id")
@@ -1524,23 +1530,10 @@ def _dispatch_unlocked(
             "marker": marker,
             "session_id": session_id,
         }
-
-    if method == "POST" and path == "/api/backup/restore":
-        session = webauth.handle_me(root, body, auth_header)
-        if session.get("kind") == "local":
-            raise ApiError(HTTPStatus.FORBIDDEN, "E_LOCAL_ONLY", "Use staged restore with explicit activation")
-        raise ApiError(
-            HTTPStatus.FORBIDDEN,
-            "E_STAGED_RESTORE_REQUIRED",
-            "Use staged restore with explicit activation",
-        )
-
     raise KeyError(path)
 
 
 def _require_local_web3_session(root: Path, auth_header: str) -> dict[str, Any]:
-    from flowmory import webauth
-
     session = webauth.handle_me(root, None, auth_header)
     if session["kind"] != "local":
         raise ApiError(HTTPStatus.FORBIDDEN, "E_LOCAL_ONLY", "Wallet backup requires local access")
@@ -1558,8 +1551,6 @@ def _enabled_web3_config() -> dict[str, Any]:
 
 
 def _checked_snapshot_bundle(root: Path) -> dict[str, Any]:
-    from flowmory import backup
-
     try:
         bundle = backup.create_backup_bundle(
             root, max_files=MAX_BACKUP_FILES,
@@ -1589,7 +1580,6 @@ def _stage_decrypted_snapshot(
     root: Path, session: dict[str, Any], backup_id: str, plain_tar_bytes: bytes
 ) -> dict[str, Any]:
     """Validate a decrypted archive and register it for explicit activation."""
-    from flowmory import backup, restore_activation
 
     expanded_tar = _bounded_snapshot_tar(plain_tar_bytes)
     restore_job_id = f"rst_{secrets.token_hex(8)}"
@@ -1676,6 +1666,9 @@ def make_handler(root: Path, *, owner_access_code: str | None = None) -> type[Ba
                 self.send_header("Connection", "close")
             self.end_headers()
             self.wfile.write(raw)
+
+        def _send_problem(self, status: HTTPStatus, code: str, message: str) -> None:
+            self._send_json(status, {"ok": False, "error": {"code": code, "message": message}})
 
         def _check_origin(self) -> None:
             host_header = self.headers.get("Host", "")
@@ -1777,17 +1770,12 @@ def make_handler(root: Path, *, owner_access_code: str | None = None) -> type[Ba
                 self.wfile.write(fallback)
                 return
 
-            clean_path = req_path.strip("/")
-            if not clean_path:
-                clean_path = "index.html"
+            clean_path = req_path.strip("/") or "index.html"
             target = (dist_path / clean_path).resolve()
             try:
                 target.relative_to(dist_path.resolve())
             except ValueError:
-                self._send_json(
-                    HTTPStatus.FORBIDDEN,
-                    {"ok": False, "error": {"code": "E_PATH", "message": "Access denied"}},
-                )
+                self._send_problem(HTTPStatus.FORBIDDEN, "E_PATH", "Access denied")
                 return
 
             if not target.is_file():
@@ -1795,16 +1783,11 @@ def make_handler(root: Path, *, owner_access_code: str | None = None) -> type[Ba
                 if "." not in Path(clean_path).name:
                     target = dist_path / "index.html"
                 else:
-                    self._send_json(HTTPStatus.NOT_FOUND, {
-                        "ok": False, "error": {"code": "E_NOT_FOUND", "message": "Asset not found"},
-                    })
+                    self._send_problem(HTTPStatus.NOT_FOUND, "E_NOT_FOUND", "Asset not found")
                     return
             resolved_target = target.resolve()
             if target.is_symlink() or not resolved_target.is_relative_to(dist_path.resolve()) or not resolved_target.is_file():
-                self._send_json(
-                    HTTPStatus.FORBIDDEN,
-                    {"ok": False, "error": {"code": "E_PATH", "message": "Access denied"}},
-                )
+                self._send_problem(HTTPStatus.FORBIDDEN, "E_PATH", "Access denied")
                 return
             target = resolved_target
 
@@ -1846,37 +1829,18 @@ def make_handler(root: Path, *, owner_access_code: str | None = None) -> type[Ba
                     self.headers.get("Authorization", ""),
                 )
             except KeyError:
-                self.close_connection = True
-                self._send_json(
-                    HTTPStatus.NOT_FOUND,
-                    {"ok": False, "error": {"code": "E_NOT_FOUND", "message": "Route is not active"}},
-                )
-                return
+                error = (HTTPStatus.NOT_FOUND, "E_NOT_FOUND", "Route is not active")
             except ApiError as exc:
-                self.close_connection = True
-                self._send_json(exc.status, {"ok": False, "error": {"code": exc.code, "message": str(exc)}})
-                return
+                error = (exc.status, exc.code, str(exc))
             except (ValueError, UnicodeError) as exc:
-                self.close_connection = True
-                self._send_json(
-                    HTTPStatus.BAD_REQUEST,
-                    {"ok": False, "error": {"code": "E_SCHEMA", "message": str(exc)}},
-                )
-                return
+                error = (HTTPStatus.BAD_REQUEST, "E_SCHEMA", str(exc))
             except Exception:
-                self.close_connection = True
-                self._send_json(
-                    HTTPStatus.INTERNAL_SERVER_ERROR,
-                    {
-                        "ok": False,
-                        "error": {
-                            "code": "E_INTERNAL",
-                            "message": "Local service could not complete the request",
-                        },
-                    },
-                )
+                error = (HTTPStatus.INTERNAL_SERVER_ERROR, "E_INTERNAL", "Local service could not complete the request")
+            else:
+                self._send_json(HTTPStatus.OK, {"ok": True, "data": data})
                 return
-            self._send_json(HTTPStatus.OK, {"ok": True, "data": data})
+            self.close_connection = True
+            self._send_problem(*error)
 
         def do_GET(self) -> None:
             parsed = urlparse(self.path)
@@ -1893,10 +1857,7 @@ def make_handler(root: Path, *, owner_access_code: str | None = None) -> type[Ba
             self._serve("POST")
 
         def do_OPTIONS(self) -> None:
-            self._send_json(
-                HTTPStatus.FORBIDDEN,
-                {"ok": False, "error": {"code": "E_ORIGIN", "message": "Use the same-origin local proxy"}},
-            )
+            self._send_problem(HTTPStatus.FORBIDDEN, "E_ORIGIN", "Use the same-origin local proxy")
 
         def log_message(self, format: str, *args: object) -> None:
             return

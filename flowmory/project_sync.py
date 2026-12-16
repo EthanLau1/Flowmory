@@ -662,6 +662,13 @@ def sanitize_plan_for_web(plan: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+def _issue_ticket(root: Path, project: Path, plan: dict, ttl: int, session_key: str | None) -> None:
+    _require_project_identity(project, plan["project_directory_identity"])
+    plan["plan_hash"], plan["expires_at"] = _write_sync_ticket(
+        root, plan, operation=plan["operation"], ttl_seconds=ttl, session_key=session_key,
+    )
+
+
 def plan_project_sync(
     root: Path,
     project_path: Path,
@@ -759,139 +766,8 @@ def plan_project_sync(
         "targets": target_plans,
     }
     if issue_ticket:
-        _require_project_identity(project, project_identity)
-        plan_hash, expires_at = _write_sync_ticket(
-            root, result, operation="sync", ttl_seconds=ttl_seconds, session_key=session_key,
-        )
-        result["plan_hash"] = plan_hash
-        result["expires_at"] = expires_at
+        _issue_ticket(root, project, result, ttl_seconds, session_key)
     return result
-
-
-def apply_project_sync(
-    root: Path,
-    project_path: Path,
-    *,
-    targets: tuple[str, ...] = DEFAULT_TARGETS,
-    expected_before_hashes: dict[str, str | None] | None = None,
-    plan_hash: str | None = None,
-    require_ticket: bool = False,
-    session_key: str | None = None,
-) -> dict[str, Any]:
-    """Write verified scoped references under the write lock with ticket validation and rollback."""
-    root = Path(root).expanduser().resolve()
-    norm_targets = _normalize_targets(targets)
-    if require_ticket and not plan_hash:
-        raise ValueError("A valid sync confirmation ticket is required; preview again")
-
-    with guard(root):
-        plan = plan_project_sync(root, project_path, targets=norm_targets, issue_ticket=False)
-        if plan["status"] != "ready":
-            return plan
-
-        ticket_path: Path | None = None
-        ticket_data: dict[str, Any] | None = None
-        if plan_hash is not None:
-            ticket_path, ticket_data = _validate_ticket(
-                root, plan_hash, plan, expected_operation="sync", session_key=session_key,
-            )
-        project = Path(plan["project_path"])
-        verify_project = partial(_require_project_identity, project, plan["project_directory_identity"])
-
-        if expected_before_hashes is not None:
-            for item in plan["targets"]:
-                key = item["path"]
-                rel = item["relative_path"]
-                if key in expected_before_hashes and item["before_hash"] != expected_before_hashes[key]:
-                    raise ValueError(f"Target file changed after preview: {rel}")
-                if rel in expected_before_hashes and item["before_hash"] != expected_before_hashes[rel]:
-                    raise ValueError(f"Target file changed after preview: {rel}")
-
-        written: list[str] = []
-        unchanged: list[str] = []
-        backups_created: list[Path] = []
-        target_hashes: dict[str, str] = {}
-        rollback_records: list[tuple[Path, bytes | None, bytes]] = []
-
-        try:
-            for item in plan["targets"]:
-                verify_project()
-                target = _validate_target_path(project, item["relative_path"])
-                original_bytes = _read_confirmed_target(target, item["before_hash"])
-                target_hashes[item["relative_path"]] = item["after_hash"]
-                if item["unchanged"]:
-                    unchanged.append(str(target))
-                    continue
-                verify_project()
-                target.parent.mkdir(parents=True, exist_ok=True)
-                before_path = Path(f"{target}.before")
-                if before_path.is_symlink():
-                    raise ValueError(f"Backup path cannot be a symlink: {before_path.name}")
-                if before_path.exists() and not before_path.is_file():
-                    raise ValueError(f"Backup path must be a regular file: {before_path.name}")
-                if original_bytes is not None and not before_path.exists():
-                    verify_project()
-                    fd = os.open(before_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-                    backups_created.append(before_path)
-                    with os.fdopen(fd, "wb") as stream:
-                        stream.write(original_bytes)
-                planned_bytes = item["planned_content"].encode("utf-8")
-                _write_single_target(
-                    target, planned_bytes, existed=original_bytes is not None,
-                    expected_original_bytes=original_bytes, verify_project=verify_project,
-                )
-                rollback_records.append((target, original_bytes, planned_bytes))
-                written.append(str(target))
-
-            verify_project()
-            _record_sync_ledger(
-                root,
-                project_id=plan["project_id"],
-                project_path=plan["project_path"],
-                release_id=plan["release_id"],
-                brief_sha256=plan["brief_sha256"],
-                targets=[item["relative_path"] for item in plan["targets"]],
-                target_hashes=target_hashes,
-            )
-        except Exception as exc:
-            rollback_errors = _rollback_writes(rollback_records, verify_project=verify_project)
-            if not rollback_errors:
-                for before_path in backups_created:
-                    try:
-                        verify_project()
-                        before_path.unlink(missing_ok=True)
-                    except (OSError, ValueError) as cleanup_error:
-                        rollback_errors.append(f"cleanup_backup:{before_path.name}:{cleanup_error}")
-            if rollback_errors:
-                _mark_ledger_needs_review(
-                    root,
-                    project_id=plan["project_id"],
-                    project_path=plan["project_path"],
-                    reason=f"sync_rollback_incomplete:{exc}",
-                    rollback_errors=rollback_errors,
-                )
-                raise SyncNeedsReviewError(
-                    "Sync failed and rollback could not be fully confirmed; project marked needs_review",
-                    project_id=plan["project_id"],
-                    rollback_errors=rollback_errors,
-                ) from exc
-            raise
-
-        if ticket_path is not None and ticket_data is not None:
-            ticket_data["status"] = "applied"
-            ticket_data["applied_at"] = now_iso()
-            atomic_write_json(ticket_path, ticket_data)
-
-        return {
-            "status": "synced" if written else "unchanged",
-            "project_id": plan["project_id"],
-            "project_path": plan["project_path"],
-            "release_id": plan["release_id"],
-            "brief_bytes": plan["brief_bytes"],
-            "written_files": written,
-            "unchanged_files": unchanged,
-            "backups_created": [str(path) for path in backups_created],
-        }
 
 
 def plan_remove_project_sync(
@@ -912,33 +788,17 @@ def plan_remove_project_sync(
     target_plans: list[dict[str, Any]] = []
     for rel in norm_targets:
         target = _validate_target_path(project, rel)
-        if not target.is_file():
-            target_plans.append({
-                "relative_path": rel,
-                "path": str(target),
-                "exists": False,
-                "before_hash": None,
-                "after_hash": None,
-                "unchanged": True,
-                "managed_block_before": "",
-                "managed_block_after": "",
-                "planned_content": "",
-            })
-            continue
-        existing = _read_exact_text(target)
-        managed_before = _extract_managed_block(existing)
-        updated = strip_fenced_content(existing)
-        before_hash = _sha256_text(existing)
-        after_hash = _sha256_text(updated)
+        exists = target.is_file()
+        existing = _read_exact_text(target) if exists else ""
+        managed_before = _extract_managed_block(existing) if exists else ""
+        updated = strip_fenced_content(existing) if exists else ""
+        before_hash = _sha256_text(existing) if exists else None
+        after_hash = _sha256_text(updated) if exists else None
         target_plans.append({
-            "relative_path": rel,
-            "path": str(target),
-            "exists": True,
-            "before_hash": before_hash,
-            "after_hash": after_hash,
-            "unchanged": (before_hash == after_hash),
-            "managed_block_before": managed_before,
-            "managed_block_after": "",
+            "relative_path": rel, "path": str(target), "exists": exists,
+            "before_hash": before_hash, "after_hash": after_hash,
+            "unchanged": before_hash == after_hash,
+            "managed_block_before": managed_before, "managed_block_after": "",
             "planned_content": updated,
         })
 
@@ -951,13 +811,23 @@ def plan_remove_project_sync(
         "targets": target_plans,
     }
     if issue_ticket:
-        _require_project_identity(project, project_identity)
-        plan_hash, expires_at = _write_sync_ticket(
-            root, result, operation="remove", ttl_seconds=ttl_seconds, session_key=session_key,
-        )
-        result["plan_hash"] = plan_hash
-        result["expires_at"] = expires_at
+        _issue_ticket(root, project, result, ttl_seconds, session_key)
     return result
+
+
+def apply_project_sync(
+    root: Path,
+    project_path: Path,
+    *,
+    targets: tuple[str, ...] = DEFAULT_TARGETS,
+    expected_before_hashes: dict[str, str | None] | None = None,
+    plan_hash: str | None = None,
+    require_ticket: bool = False,
+    session_key: str | None = None,
+) -> dict[str, Any]:
+    """Write verified scoped references under the write lock with ticket validation and rollback."""
+    return _commit_sync(root, project_path, targets, plan_hash, require_ticket, session_key,
+                        removing=False, expected_before_hashes=expected_before_hashes)
 
 
 def remove_project_sync(
@@ -970,25 +840,49 @@ def remove_project_sync(
     session_key: str | None = None,
 ) -> dict[str, Any]:
     """Cleanly remove ONLY Flowmory's sync fence under write lock with ticket validation and atomic rollback."""
+    return _commit_sync(root, project_path, targets, plan_hash, require_ticket, session_key,
+                        removing=True, expected_before_hashes=None)
+
+
+def _commit_sync(
+    root: Path, project_path: Path, targets: tuple[str, ...], plan_hash: str | None,
+    require_ticket: bool, session_key: str | None, *, removing: bool,
+    expected_before_hashes: dict[str, str | None] | None,
+) -> dict[str, Any]:
+    """Use one preview, confirmation and rollback protocol for both operations."""
     root = Path(root).expanduser().resolve()
     norm_targets = _normalize_targets(targets)
+    operation = "remove" if removing else "sync"
     if require_ticket and not plan_hash:
-        raise ValueError("A valid remove confirmation ticket is required; preview again")
+        raise ValueError(f"A valid {operation} confirmation ticket is required; preview again")
 
     with guard(root):
-        plan = plan_remove_project_sync(root, project_path, targets=norm_targets, issue_ticket=False)
+        preview = plan_remove_project_sync if removing else plan_project_sync
+        plan = preview(root, project_path, targets=norm_targets, issue_ticket=False)
+        if not removing and plan["status"] != "ready":
+            return plan
 
         ticket_path: Path | None = None
         ticket_data: dict[str, Any] | None = None
         if plan_hash is not None:
             ticket_path, ticket_data = _validate_ticket(
-                root, plan_hash, plan, expected_operation="remove", session_key=session_key,
+                root, plan_hash, plan, expected_operation=operation, session_key=session_key,
             )
         project = Path(plan["project_path"])
         verify_project = partial(_require_project_identity, project, plan["project_directory_identity"])
 
-        cleaned: list[str] = []
-        untouched: list[str] = []
+        if expected_before_hashes is not None:
+            for item in plan["targets"]:
+                key = item["path"]
+                rel = item["relative_path"]
+                if key in expected_before_hashes and item["before_hash"] != expected_before_hashes[key]:
+                    raise ValueError(f"Target file changed after preview: {rel}")
+                if rel in expected_before_hashes and item["before_hash"] != expected_before_hashes[rel]:
+                    raise ValueError(f"Target file changed after preview: {rel}")
+
+        written: list[str] = []
+        unchanged: list[str] = []
+        backups_created: list[Path] = []
         rollback_records: list[tuple[Path, bytes | None, bytes]] = []
 
         try:
@@ -996,31 +890,60 @@ def remove_project_sync(
                 verify_project()
                 target = _validate_target_path(project, item["relative_path"])
                 original_bytes = _read_confirmed_target(target, item["before_hash"])
-                if not item["exists"] or item["unchanged"]:
-                    untouched.append(str(target))
+                if item["unchanged"] or (removing and not item["exists"]):
+                    unchanged.append(str(target))
                     continue
+                if not removing:
+                    verify_project()
+                    target.parent.mkdir(parents=True, exist_ok=True)
+                    before_path = Path(f"{target}.before")
+                    if before_path.is_symlink():
+                        raise ValueError(f"Backup path cannot be a symlink: {before_path.name}")
+                    if before_path.exists() and not before_path.is_file():
+                        raise ValueError(f"Backup path must be a regular file: {before_path.name}")
+                    if original_bytes is not None and not before_path.exists():
+                        verify_project()
+                        fd = os.open(before_path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                        backups_created.append(before_path)
+                        with os.fdopen(fd, "wb") as stream:
+                            stream.write(original_bytes)
                 planned_bytes = item["planned_content"].encode("utf-8")
                 _write_single_target(
-                    target, planned_bytes, existed=True, expected_original_bytes=original_bytes,
-                    verify_project=verify_project,
+                    target, planned_bytes, existed=removing or original_bytes is not None,
+                    expected_original_bytes=original_bytes, verify_project=verify_project,
                 )
                 rollback_records.append((target, original_bytes, planned_bytes))
-                cleaned.append(str(target))
+                written.append(str(target))
 
             verify_project()
-            _remove_from_sync_ledger(root, project_path=plan["project_path"], cleaned_targets=list(norm_targets))
+            if removing:
+                _remove_from_sync_ledger(root, project_path=plan["project_path"], cleaned_targets=list(norm_targets))
+            else:
+                hashes = {item["relative_path"]: item["after_hash"] for item in plan["targets"]}
+                _record_sync_ledger(
+                    root, project_id=plan["project_id"], project_path=plan["project_path"],
+                    release_id=plan["release_id"], brief_sha256=plan["brief_sha256"],
+                    targets=[item["relative_path"] for item in plan["targets"]], target_hashes=hashes,
+                )
         except Exception as exc:
             rollback_errors = _rollback_writes(rollback_records, verify_project=verify_project)
+            if not rollback_errors:
+                for before_path in backups_created:
+                    try:
+                        verify_project()
+                        before_path.unlink(missing_ok=True)
+                    except (OSError, ValueError) as cleanup_error:
+                        rollback_errors.append(f"cleanup_backup:{before_path.name}:{cleanup_error}")
             if rollback_errors:
                 _mark_ledger_needs_review(
                     root,
                     project_id=plan["project_id"],
                     project_path=plan["project_path"],
-                    reason=f"remove_rollback_incomplete:{exc}",
+                    reason=f"{operation}_rollback_incomplete:{exc}",
                     rollback_errors=rollback_errors,
                 )
                 raise SyncNeedsReviewError(
-                    "Remove failed and rollback could not be fully confirmed; project marked needs_review",
+                    f"{operation.title()} failed and rollback could not be fully confirmed; project marked needs_review",
                     project_id=plan["project_id"],
                     rollback_errors=rollback_errors,
                 ) from exc
@@ -1031,12 +954,21 @@ def remove_project_sync(
             ticket_data["applied_at"] = now_iso()
             atomic_write_json(ticket_path, ticket_data)
 
+        if removing:
+            return {
+                "status": "removed" if written else "unchanged",
+                "project_id": plan["project_id"], "project_path": plan["project_path"],
+                "cleaned_files": written, "untouched_files": unchanged,
+            }
         return {
-            "status": "removed" if cleaned else "unchanged",
+            "status": "synced" if written else "unchanged",
             "project_id": plan["project_id"],
             "project_path": plan["project_path"],
-            "cleaned_files": cleaned,
-            "untouched_files": untouched,
+            "release_id": plan["release_id"],
+            "brief_bytes": plan["brief_bytes"],
+            "written_files": written,
+            "unchanged_files": unchanged,
+            "backups_created": [str(path) for path in backups_created],
         }
 
 

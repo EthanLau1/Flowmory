@@ -164,26 +164,16 @@ def make_event(
         "importance": importance,
         "privacy": privacy,
     }
-    if tool_version is not None:
-        payload["tool_version"] = tool_version
-    if session_id is not None:
-        payload["session_id"] = session_id
-    if task is not None:
-        payload["task"] = task
-    if decisions is not None:
-        payload["decisions"] = list(decisions)
-    if changes is not None:
-        payload["changes"] = list(changes)
-    if verification is not None:
-        payload["verification"] = list(verification)
-    if open_questions is not None:
-        payload["open_questions"] = list(open_questions)
-    if risks is not None:
-        payload["risks"] = list(risks)
-    if files_touched is not None:
-        payload["files_touched"] = list(files_touched)
-    if tags is not None:
-        payload["tags"] = list(tags)
+    for key, value in (("tool_version", tool_version), ("session_id", session_id), ("task", task)):
+        if value is not None:
+            payload[key] = value
+    for key, items in (
+        ("decisions", decisions), ("changes", changes), ("verification", verification),
+        ("open_questions", open_questions), ("risks", risks), ("files_touched", files_touched),
+        ("tags", tags),
+    ):
+        if items is not None:
+            payload[key] = list(items)
     if confidence is not None:
         payload["confidence"] = float(confidence)
     if source is not None:

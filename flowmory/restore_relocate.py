@@ -26,7 +26,7 @@ from typing import Any
 
 from flowmory import local_tools, project_id as pid_mod
 from flowmory.backup import _read_snapshot_file
-from flowmory.context_delivery import relocation_brief
+from flowmory.delivery_plan import relocation_brief
 from flowmory.publication import _write_bytes
 from flowmory.runtime_lock import guard
 from flowmory.state_io import atomic_write_json, now_iso, now_utc

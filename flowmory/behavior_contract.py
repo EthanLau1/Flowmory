@@ -17,7 +17,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-from flowmory.state_io import atomic_write_json
+from flowmory.state_io import read_optional_object, atomic_write_json
 
 
 CONTRACT_PATH = Path("GLOBAL.md")
@@ -74,11 +74,8 @@ def _load_snapshot(root: Path, excluded: Callable[[Path], bool] | None) -> Behav
     path = root / SNAPSHOT_PATH
     if not path.is_file():
         return None
-    try:
-        payload = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return None
-    if not isinstance(payload, dict) or not str(payload.get("text") or "").strip():
+    payload = read_optional_object(path)
+    if payload is None or not str(payload.get("text") or "").strip():
         return None
     text = str(payload["text"])
     raw = text.encode("utf-8")

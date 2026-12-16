@@ -7,7 +7,7 @@ import {
   type RelocationPreviewResponse,
   type RelocationStatusResponse,
 } from './api/item4';
-import { displayMessage, errorMessage, type Language, type UiMessage } from './i18n';
+import { displayMessage, type Language, type UiMessage } from './i18n';
 
 interface Props {
   language: Language;
@@ -26,26 +26,14 @@ export default function RestoreRelocateWizard({
 }: Props) {
   const L = (zh: string, en: string) => (language === 'zh' ? zh : en);
   const [data, setData] = useState<RelocationStatusResponse | null>(null);
-  const [loading, setLoading] = useState(false);
   const [paths, setPaths] = useState<Record<string, string>>({});
   const [preview, setPreview] = useState<RelocationPreviewResponse | null>(null);
-  const { contextVersion, busy, setBusy, error, setError, runAction } = usePanelAction();
+  const { read, loading, setLoading, contextVersion, busy, setBusy, error, setError, runAction } = usePanelAction();
   const [notice, setNotice] = useState<UiMessage>('');
 
   async function refresh() {
     if (!token || !restoreJobId) return;
-    const ctx = contextVersion.current;
-    setLoading(true);
-    setError('');
-    try {
-      const res = await fetchRelocationStatus(token, restoreJobId);
-      if (ctx !== contextVersion.current) return;
-      setData(res);
-    } catch (err) {
-      if (ctx === contextVersion.current) setError(errorMessage(err));
-    } finally {
-      if (ctx === contextVersion.current) setLoading(false);
-    }
+    return read(() => fetchRelocationStatus(token, restoreJobId), setData);
   }
 
   useEffect(() => {

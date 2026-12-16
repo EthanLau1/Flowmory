@@ -10,6 +10,8 @@ from typing import Any
 from flowmory.project_id import approved_project_for_path, resolve_project_id
 from flowmory.runtime_lock import runtime_locked
 
+from flowmory.state_io import read_optional_object
+
 
 def path(root: Path) -> Path:
     return root / "state" / "projects.json"
@@ -19,11 +21,7 @@ def load(root: Path) -> dict[str, dict[str, Any]]:
     target = path(root)
     if not target.is_file():
         return {}
-    try:
-        payload = json.loads(target.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return payload if isinstance(payload, dict) else {}
+    return read_optional_object(target, strict_text=True) or {}
 
 
 @runtime_locked

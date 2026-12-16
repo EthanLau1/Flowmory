@@ -658,6 +658,38 @@ def save_encrypted_backup(
     return _save_package(root, record, encrypted_bytes, format3=False)
 
 
+def _snapshot_id(value: Any) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"bk_[0-9a-f]{16}", value):
+        raise ValueError("Invalid backup_id")
+    return value
+
+
+def _verify_staged_snapshot(staged_dir: Path) -> dict[str, Any]:
+    manifest_file = staged_dir / MANIFEST_FILENAME
+    if not manifest_file.is_file() or manifest_file.is_symlink():
+        raise ValueError("Snapshot manifest is missing or unsafe")
+    manifest = json.loads(manifest_file.read_text(encoding="utf-8"))
+    if not isinstance(manifest, dict) or manifest.get("product") not in (None, PRODUCT):
+        raise ValueError("Snapshot manifest belongs to another product")
+    file_hashes = manifest.get("file_hashes")
+    if not isinstance(file_hashes, dict):
+        raise ValueError("Snapshot file hashes are missing")
+    for rel_p, exp_hash in file_hashes.items():
+        path = Path(rel_p)
+        if path.is_absolute() or ".." in path.parts or not path.parts or path.parts[0] not in SAFE_DIRS:
+            raise ValueError("Unsafe snapshot manifest path")
+        f = staged_dir / path
+        if f.is_symlink() or not f.is_file() or hashlib.sha256(f.read_bytes()).hexdigest() != exp_hash:
+            raise ValueError(f"Hash verification failed for {rel_p}")
+    for f in staged_dir.rglob("*"):
+        if f.is_symlink():
+            raise ValueError("Snapshot links are not supported")
+        rel_p = f.relative_to(staged_dir).as_posix()
+        if f.is_file() and rel_p != MANIFEST_FILENAME and rel_p not in file_hashes:
+            raise ValueError(f"Untrusted unmanifested file found in backup: {rel_p}")
+    return manifest
+
+
 def new_snapshot_id(root: Path, archive_sha256: str) -> str:
     """Allocate within the caller's writer lock without replacing an older package."""
     backup_id = f"bk_{archive_sha256[:16]}"
@@ -962,7 +994,6 @@ def restore_backup(
     must preview and confirm a new project binding separately. ``home`` remains
     accepted for older callers but does not authorize a binding.
     """
-    from flowmory.gateway import _snapshot_id, _verify_staged_snapshot
     from flowmory.harvest import canonical_data_root
     from flowmory.restore_activation import activate, guard
 

@@ -8,7 +8,7 @@ import sqlite3
 from pathlib import Path
 
 from flowmory import lifecycle
-from adapters.hooks._common import seen_session_events
+from adapters.hooks._common import observe_once, seen_session_events
 
 
 def _sessions(database: Path) -> tuple[dict[str, object], ...]:
@@ -43,27 +43,12 @@ def observe(root: Path, database: Path, seen: set[str]) -> None:
         if not session_id or not workspace:
             continue
         start_key = f"start:{session_id}"
-        if start_key not in seen:
-            lifecycle.start(
-                root,
-                tool="minimax",
-                project_path=workspace,
-                session_id=session_id,
-                source="watcher-observed",
-            )
-            seen.add(start_key)
+        observe_once(seen, start_key, lifecycle.start, root, 'minimax', workspace, session_id)
 
         stop_key = f"stop:{session_id}"
-        if item.get("status") == "finished" and stop_key not in seen:
-            lifecycle.stop(
-                root,
-                tool="minimax",
-                project_path=workspace,
-                session_id=session_id,
-                task="MiniMax Code local session observed finished",
-                source="watcher-observed",
-            )
-            seen.add(stop_key)
+        if item.get('status') == 'finished':
+            observe_once(seen, stop_key, lifecycle.stop, root, 'minimax', workspace, session_id,
+                         task='MiniMax Code local session observed finished')
 
 
 def main() -> int:
