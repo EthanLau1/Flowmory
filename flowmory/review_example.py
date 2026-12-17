@@ -1,4 +1,4 @@
-"""Explicit fictional input for the reviewer; never native host evidence."""
+"""Fictional demo input provides no evidence of native host activity."""
 from pathlib import Path
 
 from flowmory import demo_workflow, inbox, project_id
@@ -25,7 +25,7 @@ def seed_review_example(root: Path) -> int:
             decisions=["Synthetic example: inspect the failing input before changing code"],
             changes=[f"Synthetic reported change: handle {detail}"],
             verification=[f"Synthetic reported assertion for {detail}; no native test was executed"],
-            risks=["Artificial reviewer input; not a real native session or verified test result"],
+            risks=["Synthetic demo input does not represent a real native session or verified test result"],
             tags=["synthetic-review-example", "calculator-edge-cases"],
             source={"kind": "synthetic-review-example"},
         )

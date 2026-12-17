@@ -11,16 +11,16 @@ version for authorized tools. In the [sample calculator](flowmory/resources/calc
 `divide(1, 0)` raises `ValueError`. Below, you’ll record that behavior, check
 the saved wording and see what happens when someone proposes a change.
 
-- **Trying the product?** [Run the macOS demo](#review-the-demo-on-macos).
+- **Trying the product?** [Run the macOS demo](#run-the-demo-on-macos).
   You need no AI account, editor integration or wallet.
-- **Evaluating the project?** [Check the evidence](#what-reviewers-can-verify)
+- **Checking how it works?** [See what you can verify](#what-you-can-verify)
   for human approval, cross-tool handoff and recovery.
 - **Reusing a workflow?** [See the deployment example](#reuse-a-workflow-at-the-right-stage).
   Define when the steps apply and how to verify the result.
 - **Moving to another machine?** [Choose a backup or transfer](#choose-a-backup-or-transfer).
   A decision export includes private history. A workspace restore needs a full backup.
 
-## What reviewers can verify
+## What you can verify
 
 | Question | How to check | What the result establishes |
 | --- | --- | --- |
@@ -29,7 +29,7 @@ the saved wording and see what happens when someone proposes a change.
 | Did another assistant use the rule? | Compare the [context preview](flowmory/demo_workflow.py) with the release ID. | Matching IDs identify the prepared version. The preview sets `host_read_verified` to false. Actual use needs evidence from the receiving tool. |
 | Why use Solana? | Trace the [wallet index and encrypted shards](#solana-program). | The design lets the original wallet find a finalized package without the local file. Decryption also needs a recovery code. The 32 KiB limit includes headers. Public Devnet deployment and real Phantom signing remain unverified. |
 
-## Review the demo on macOS
+## Run the demo on macOS
 
 Use Python 3.11+, Node.js 22+, npm and `uv`. If you already have a checkout,
 start in its root and skip the first two commands.
@@ -398,9 +398,7 @@ keep recovery codes separate from backups.
 
 ## Team and license
 
-We are a three-person team who met through this competition and came together
-to build Flowmory. Ethan leads product design, whitePeace leads engineering
-design, and SlowWalker leads front-end design. We brought these perspectives
-together to design and build the project as one team.
+Three people designed and built Flowmory together. Ethan leads product design,
+whitePeace leads engineering design, and SlowWalker leads front-end design.
 
 [MIT license and third-party notices](LICENSE)

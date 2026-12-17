@@ -60,7 +60,7 @@ def main() -> None:
     print(f'Project: {manifest["project_path"]}', flush=True)
     print('Preparation does not authenticate native tools or prove host delivery.', flush=True)
     if args.review_example:
-        print('Synthetic reviewer input: 3 artificial events, no native success evidence. '
+        print('Synthetic demo input: 3 artificial events, no native success evidence. '
               'Open Workflow & memory: Collect, review & publish, then preview context.', flush=True)
     if args.prepare_only:
         return
